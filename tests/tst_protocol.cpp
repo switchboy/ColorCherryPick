@@ -171,6 +171,18 @@ private slots:
         QVERIFY(isValid(r));
         QCOMPARE(r[4], std::uint8_t(0));
     }
+    void customHeaderIsTheChoiceCopiedFromCherryrgb() {
+        // OPEN QUESTION (spike S2): the vendor-tool vector for Custom has speed 0 (VeryFast) and the
+        // colour of whatever was selected; cherryrgb-rs, which works on other models, sends
+        // speed Slow and black. Both are unverified on a 00c4. This test pins what we send now so
+        // that changing it is a deliberate decision, not an accident.
+        Effect expected;
+        expected.mode = Mode::Custom;
+        expected.brightness = Brightness::High;
+        expected.speed = Speed::Slow;
+        const auto reports = customFrameTransaction(Frame{}, Brightness::High);
+        QCOMPARE(toHex(reports[1]), toHex(setAnimation(expected)));
+    }
     void customTransactionOrder() {
         const auto reports = customFrameTransaction(Frame{}, Brightness::Full);
         QCOMPARE(reports.size(), std::size_t(4 + kCustomChunkCount));

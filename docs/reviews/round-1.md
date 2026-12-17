@@ -1,12 +1,14 @@
 # Code review, round 1 (2026-12-18)
 
 Four reviewers were asked; three delivered. All read-only, same brief, same repository state (`44c4b6c`).
+The fixes below were made while Qwen was still running, so its line numbers referred to the older code;
+its findings were matched by content.
 
 | Reviewer | Model | Status |
 |---|---|---|
 | Sonnet 5.5 | `claude-agent/sonnet` | delivered |
 | DeepSeek V4.1 Flash | `opencode/deepseek-v4.1-flash-free` (hosted free tier) | delivered |
-| Qwen | `ollama-local/qwen3.8-flash-next-gyro-gyro-s` (local) | **pending at time of writing** (see end of file) |
+| Qwen | `ollama-local/qwen3.8-flash-next-gyro-gyro-s` (local, nothing left the machine) | delivered last |
 | Fable 5.2 | `claude-agent/fable` | not run: needs paid usage credits |
 
 Every finding was checked against the code before anything was changed. Reviewers got some things
@@ -36,6 +38,7 @@ Each fix started with a test that failed first, except where noted.
 | 16 | A test that claimed to check "foreign report bytes never appear in error messages" could not fail | Sonnet, DeepSeek | real | `8df16ef` (new test with recognisable payloads) |
 | 17 | `EFFECTS-PROPOSAL.md` said 54 bytes / 125 slots; verified layout is 56 / 126 | DeepSeek | real, my own doc error | `224d011` |
 | 18 | Misleading comment in `KeyboardPreview.qml`; hardcoded smoke-test range | Sonnet, DeepSeek | nit | `224d011` |
+| 19 | fd leak when an opener fails after opening; unvalidated timeout; per-frame colour allocations; explicit worker deletion; extra tests (see Qwen section) | Qwen | real | this round's last commit |
 
 New tests: timeout mid-transaction, late End echo, short echo, endless foreign noise (still times out on
 time), foreign bytes in messages, opener without fd, discovery order and permission message, descriptor
@@ -43,6 +46,29 @@ Push/Pop, six error-visibility cases, null backend factory, idle preview frames,
 
 While testing the Makefile fix I found a bug of my own: CMake's manifest has no trailing newline, so
 `read` skipped the last file and `uninstall` left the licence behind. Fixed in the same commit.
+
+## Qwen's findings
+
+Most duplicated the other two (invisible protocol errors, udev scope, EINTR, the test that cannot fail,
+54/125 doc error, README claim, hardcoded smoke range). What was new, with verdicts:
+
+| Qwen finding | Verdict |
+|---|---|
+| `open()` can leak an fd if the opener fails after opening something | real, fixed (`HidrawBackend::open`), test added |
+| `timeoutMs` is not validated | fixed (clamped to 0..60000 ms) |
+| Preview allocates colours per delegate per frame | fixed (constants hoisted) |
+| `BackendWorker` may leak because `finished` -> `deleteLater` may not run | **not supported**: address/leak sanitizers are clean over ~25 create/destroy cycles. Still changed: the worker is now deleted explicitly after the thread stops, which makes the order obvious |
+| Custom header sends speed `Slow`, vendor vector has speed 0 | same as the open question for you (below); now pinned by a test so a change is deliberate |
+| Tests missing: short echo, probe sends nothing, noise after the echo, shutdown while busy, flash-wear invariant | all added |
+| **"HID long items are parsed wrong"** | **wrong.** A long item is `0xFE`, a data-size byte, a tag byte, then the data: `3 + size`, which the code does. Qwen applied the short-item size rule. A new test pins the length from both sides (data that looks like a Report ID is skipped, the real one right after is found) |
+| "A late echo of packet N is read as the answer to N+1" (speculation) | **not possible** as described: packet N+1 is never written before N's echo has been read. The real instance of this, the abort packet's echo, was already fixed |
+
+## Sanitizers (not requested by the reviewers, run to check their threading concerns)
+- **AddressSanitizer + LeakSanitizer + UndefinedBehaviorSanitizer**: clean on every test binary and on the app
+  launched in every effect mode (so including the real shutdown order).
+- **ThreadSanitizer**: inconclusive. It reported races only against Qt's own queued-event and thread-exit
+  synchronisation (Qt is not built with TSAN, so its futex based locks are invisible to it) and then crashed
+  internally (`sanitizer_thread_registry.cpp CHECK failed`). It proves nothing in either direction here.
 
 ## Corrections: where a reviewer was wrong
 
@@ -58,6 +84,10 @@ While testing the Makefile fix I found a bug of my own: CMake's manifest has no 
   waits for the abort echo and discards it, and only closes if no echo arrives.
 
 ## Not changed, needs your decision
+
+0. **Does the keyboard keep its lighting after a power cycle?** (Qwen question 4.) Unknown. If it does not, the app
+   would have to reapply on start, which contradicts "writes only on Apply". You know this one: after you replugged the
+   keyboard earlier, did it keep the last effect?
 
 1. **Restrict discovery to product id 00c4 in the app** (Sonnet). The udev rule now limits who can open the
    node, which gives the same effect for normal users. A code-level allow-list would also stop root users

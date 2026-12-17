@@ -59,7 +59,6 @@ KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalM
     : QObject(parent), m_worker(new BackendWorker(std::move(factory))) {
     qRegisterMetaType<ccp::proto::Effect>("ccp::proto::Effect");
     m_worker->moveToThread(&m_thread);
-    connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(this, &KeyboardController::requestConnect, m_worker, &BackendWorker::connectDevice);
     connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyEffect);
     connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
@@ -82,6 +81,9 @@ KeyboardController::~KeyboardController() {
     QMetaObject::invokeMethod(m_worker, &BackendWorker::shutdown, Qt::BlockingQueuedConnection);
     m_thread.quit();
     m_thread.wait();
+    // The thread has stopped, so the worker is deleted here, in a clear order, rather than by a
+    // deleteLater() that races with the thread winding down. Its backend is already gone.
+    delete m_worker;
 }
 
 void KeyboardController::setBusy(bool busy) {

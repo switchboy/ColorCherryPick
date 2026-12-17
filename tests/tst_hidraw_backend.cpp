@@ -7,6 +7,7 @@
 #include <thread>
 #include <chrono>
 
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -24,6 +25,7 @@ enum class Mode {
     WrongOnceThenSlowEnd, // first reply is wrong; later ones fine, but the End echo is late
     EndlessNoise,         // never echoes, keeps sending foreign reports
     ShortEcho,            // replies with a truncated report on our channel
+    NoiseAfterEcho,       // echoes correctly, then sends a foreign report
 };
 
 // A simulated keyboard on one end of a SOCK_SEQPACKET pair (keeps message
@@ -79,6 +81,12 @@ class TstHidrawBackend : public QObject {
                                 break;
                             std::this_thread::sleep_for(std::chrono::milliseconds(2));
                         }
+                        continue;
+                    }
+                    if (mode == Mode::NoiseAfterEcho) {
+                        if (::write(deviceFd, r.data(), r.size()) < 0) break;
+                        const unsigned char media[] = {0x03, 0x01, 0x04};
+                        if (::write(deviceFd, media, sizeof(media)) < 0) break;
                         continue;
                     }
                     if (mode == Mode::NoiseThenWrongEcho) {
@@ -306,6 +314,42 @@ private slots:
         timer.start();
         QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
         QVERIFY2(timer.elapsed() >= 90 && timer.elapsed() < 450, qPrintable(QString::number(timer.elapsed())));
+    }
+    void foreignReportArrivingAfterTheEchoDoesNotBreakTheTransaction() {
+        m_mode = Mode::NoiseAfterEcho;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        const Status s = b.applyStatic({0, 255, 0}, proto::Brightness::Medium);
+        QVERIFY2(s.ok(), s.message().c_str());
+        QVERIFY(b.applyStatic({255, 0, 0}, proto::Brightness::Low).ok()); // and the next one
+    }
+    void reopeningTheNodeSendsNothing() {
+        // This is what the 30 s reconnect poll does: close, open. It must never write.
+        {
+            HidrawBackend b(options());
+            for (int i = 0; i < 3; ++i) {
+                QVERIFY(b.open().ok());
+                b.close();
+            }
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QVERIFY(m_device->received.empty());
+    }
+    void anOpenerThatFailsAfterOpeningSomethingDoesNotLeakIt() {
+        int leakedFd = -1;
+        HidrawBackend::Options o;
+        o.opener = [&leakedFd](int &fd) {
+            int pair[2];
+            if (::socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) != 0) return Status::failure(ErrorCode::IoError, "x");
+            ::close(pair[1]);
+            fd = leakedFd = pair[0];
+            return Status::failure(ErrorCode::IoError, "failed after opening");
+        };
+        HidrawBackend b(o);
+        QVERIFY(!b.open().ok());
+        QVERIFY(leakedFd >= 0);
+        QCOMPARE(::fcntl(leakedFd, F_GETFD), -1); // closed by the backend
     }
     void shortReportOnOurChannelIsProtocolError() {
         m_mode = Mode::ShortEcho;

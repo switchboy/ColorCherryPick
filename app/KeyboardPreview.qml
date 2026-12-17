@@ -12,6 +12,11 @@ Item {
 
     implicitHeight: unit * (animator.height + 0.6)
 
+    // Colours that never change, created once instead of per key and per frame.
+    readonly property color frameEdge: Qt.color("#2a2d33")
+    readonly property color keyBase: Qt.color("#202328")
+    readonly property color keyEdge: Qt.color("#30343b")
+
     function mix(a, b, t) {
         return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
     }
@@ -22,7 +27,7 @@ Item {
         radius: root.unit * 0.3
         color: "#16181c"
         border.width: 2
-        border.color: root.mix(Qt.color("#2a2d33"), glow, 0.5)
+        border.color: root.mix(root.frameEdge, glow, 0.5)
 
         // The frame picks up the colour of a key near the middle for a soft halo.
         readonly property color glow: root.animator.colors.length > 0
@@ -49,9 +54,9 @@ Item {
                 width: geometry.w * root.unit - root.gap
                 height: geometry.h * root.unit - root.gap
                 radius: root.unit * 0.12
-                color: root.mix(Qt.color("#202328"), lit, 0.45)
+                color: root.mix(root.keyBase, lit, 0.45)
                 border.width: 1.5
-                border.color: root.mix(Qt.color("#30343b"), lit, 1.0)
+                border.color: root.mix(root.keyEdge, lit, 1.0)
 
                 MouseArea {
                     anchors.fill: parent

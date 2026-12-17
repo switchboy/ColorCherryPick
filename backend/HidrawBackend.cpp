@@ -55,6 +55,7 @@ Status openKeyboard(const DiscoveryPaths &paths, int &fd) {
 } // namespace
 
 HidrawBackend::HidrawBackend(Options options) : m_options(std::move(options)) {
+    m_options.timeoutMs = std::clamp(m_options.timeoutMs, 0, 60000);
     if (!m_options.opener) {
         m_options.opener = [paths = m_options.discovery](int &fd) { return openKeyboard(paths, fd); };
     }
@@ -66,7 +67,10 @@ Status HidrawBackend::open() {
     if (isOpen()) return Status::success();
     int fd = -1;
     Status s = m_options.opener(fd);
-    if (!s.ok()) return s;
+    if (!s.ok()) {
+        if (fd >= 0) ::close(fd); // an opener that fails after opening must not leak
+        return s;
+    }
     if (fd < 0)
         return Status::failure(ErrorCode::IoError, "Opener reported success without a device");
     m_fd = fd;

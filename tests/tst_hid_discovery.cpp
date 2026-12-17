@@ -72,6 +72,15 @@ private slots:
         QCOMPARE(nodes[0].vendorId, std::uint16_t(0x046a));
         QCOMPARE(nodes[0].productId, std::uint16_t(0x00c4));
     }
+    void longItemsAreSkippedWithTheirExactLength() {
+        // HID long item: 0xFE, data size, long-item tag, then `size` data bytes (3 + size in total).
+        // Data bytes that look like a Report ID item (0x85 0x04) must be skipped...
+        QVERIFY(!descriptorHasReport({0x06, 0x1c, 0xff, 0xFE, 0x02, 0x00, 0x85, 0x04}, 0xFF1C, 4));
+        // ...and the real Report ID right after the long item must be found. Together these
+        // pin the length exactly: an off-by-one in either direction fails one of them.
+        QVERIFY(descriptorHasReport({0x06, 0x1c, 0xff, 0xFE, 0x01, 0x00, 0x09, 0x85, 0x04}, 0xFF1C, 4));
+        QVERIFY(descriptorHasReport({0x06, 0x1c, 0xff, 0xFE, 0x00, 0x00, 0x85, 0x04}, 0xFF1C, 4));
+    }
     void descriptorHonoursPushAndPop() {
         // Page 0xFF1C, Push, switch to the generic desktop page, Pop, then report id 4:
         // after the Pop the page is 0xFF1C again, so the report belongs to it.

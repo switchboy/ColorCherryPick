@@ -1,11 +1,21 @@
 #include <QtTest>
 
 #include <atomic>
+#include <QThread>
 
 #include "app/KeyboardController.h"
 #include "backend/FakeBackend.h"
 
 using namespace ccp;
+
+// A backend whose writes take a while, to exercise shutdown while a request is in flight.
+class SlowBackend : public FakeBackend {
+public:
+    Status applyEffect(const proto::Effect &effect) override {
+        QThread::msleep(300);
+        return FakeBackend::applyEffect(effect);
+    }
+};
 
 class TstKeyboardController : public QObject {
     Q_OBJECT
@@ -232,6 +242,30 @@ private slots:
         QTRY_VERIFY(!c.busy());
         QVERIFY(!c.errorText().isEmpty());
         QTest::qWait(100); // polls must not crash either
+    }
+    void destroyingTheControllerWhileAWriteIsRunningDoesNotHangOrCrash() {
+        QElapsedTimer timer;
+        {
+            KeyboardController c([] { return std::make_unique<SlowBackend>(); }, 0);
+            QTRY_VERIFY(c.connected());
+            c.apply(Qt::red, 2);
+            QVERIFY(c.busy());
+            timer.start();
+        } // destructor runs with the 300 ms write still in flight
+        QVERIFY2(timer.elapsed() < 3000, qPrintable(QString::number(timer.elapsed())));
+    }
+    void theUiNeverProducesPerKeyWrites() {
+        // Flash wear: only apply() and applyEffect() exist for the UI, and neither sends a frame.
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        for (int i = 0; i < 4; ++i) {
+            c.apply(QColor(i * 20, 0, 0), i);
+            QTRY_VERIFY(!c.busy());
+            c.applyEffect(int(proto::Mode::Wave), Qt::blue, i % 2 == 0, i, i);
+            QTRY_VERIFY(!c.busy());
+        }
+        QCOMPARE(m_fake.load()->applied().size(), std::size_t(8)); // one write per call
+        QVERIFY(m_fake.load()->frames().empty());
     }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);
