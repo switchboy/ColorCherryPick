@@ -22,7 +22,9 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] M0 hardware spike (docs/spike-0.md)
 - [x] M1 skeleton: CMake, `core` lib with `Rgb`, Qt Test, empty themed window
 - [x] M2 protocol encoder (`core/Protocol.*`, golden tests from captured packets)
-- [ ] M3 `KeyboardBackend` interface + FakeBackend + contract tests
+- [x] M3 `KeyboardBackend` interface (blocking, `Status` results), `FakeBackend`, shared contract tests
+- [ ] M4 `HidrawBackend` (must pass `tests/BackendContract.h`, opt-in hardware test)
+- [ ] M5 app wiring: worker thread + corner busy spinner, colour picker, brightness
 
 ## Superseded section below
 The stack comparison and milestones below were written before these decisions.

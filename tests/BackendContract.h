@@ -1,0 +1,66 @@
+#pragma once
+
+// Behaviour every KeyboardBackend must satisfy. Backend specific test files call
+// these with a factory; the same checks run against the fake and, opt-in, real hardware.
+// A factory must return a closed backend whose device is available.
+
+#include <QtTest>
+
+#include <functional>
+#include <memory>
+
+#include "backend/KeyboardBackend.h"
+
+namespace ccp::contract {
+
+using Factory = std::function<std::unique_ptr<KeyboardBackend>()>;
+
+inline const Rgb kGreen{0, 255, 0};
+inline const auto kBright = proto::Brightness::Medium;
+
+inline void startsClosed(const Factory &make) {
+    auto b = make();
+    QVERIFY(!b->isOpen());
+}
+
+inline void applyBeforeOpenIsNotConnected(const Factory &make) {
+    auto b = make();
+    const Status s = b->applyStatic(kGreen, kBright);
+    QVERIFY(!s.ok());
+    QCOMPARE(s.code(), ErrorCode::NotConnected);
+}
+
+inline void openThenApplySucceeds(const Factory &make) {
+    auto b = make();
+    QVERIFY2(b->open().ok(), "open failed");
+    QVERIFY(b->isOpen());
+    const Status s = b->applyStatic(kGreen, kBright);
+    QVERIFY2(s.ok(), s.message().c_str());
+}
+
+inline void openIsIdempotent(const Factory &make) {
+    auto b = make();
+    QVERIFY(b->open().ok());
+    QVERIFY(b->open().ok());
+    QVERIFY(b->isOpen());
+}
+
+inline void closeIsIdempotentAndBlocksApply(const Factory &make) {
+    auto b = make();
+    b->close(); // not open: must not misbehave
+    QVERIFY(b->open().ok());
+    b->close();
+    b->close();
+    QVERIFY(!b->isOpen());
+    QCOMPARE(b->applyStatic(kGreen, kBright).code(), ErrorCode::NotConnected);
+}
+
+inline void canReopenAfterClose(const Factory &make) {
+    auto b = make();
+    QVERIFY(b->open().ok());
+    b->close();
+    QVERIFY(b->open().ok());
+    QVERIFY(b->applyStatic(kGreen, kBright).ok());
+}
+
+} // namespace ccp::contract
