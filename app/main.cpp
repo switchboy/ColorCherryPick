@@ -1,12 +1,27 @@
+#include <QCommandLineParser>
+#include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include <QDir>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
+
+#include "app/KeyboardController.h"
+#include "backend/FakeBackend.h"
+#include "backend/HidrawBackend.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("ColorCherryPick");
     app.setDesktopFileName("colorcherrypick");
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    QCommandLineOption fakeOpt("fake-backend", "Run without hardware (in-memory keyboard).");
+    QCommandLineOption smokeOpt("smoke-test", "Load the UI, then exit 0 (exit 1 if it failed).");
+    QCommandLineOption shotOpt("screenshot", "Save a PNG of the window, then exit.", "file");
+    parser.addOptions({fakeOpt, smokeOpt, shotOpt});
+    parser.process(app);
 
     QQmlApplicationEngine engine;
 
@@ -20,8 +35,31 @@ int main(int argc, char *argv[]) {
         QQuickStyle::setStyle(hasKde ? "org.kde.desktop" : "Fusion");
     }
 
+    ccp::KeyboardController::BackendFactory factory;
+    if (parser.isSet(fakeOpt))
+        factory = [] { return std::make_unique<ccp::FakeBackend>(); };
+    else
+        factory = [] { return std::make_unique<ccp::HidrawBackend>(); };
+    ccp::KeyboardController controller(factory);
+
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.setInitialProperties({{"controller", QVariant::fromValue(&controller)}});
     engine.loadFromModule("ColorCherryPick", "Main");
+
+    if (parser.isSet(smokeOpt)) {
+        QTimer::singleShot(500, &app, [&] {
+            const bool loaded = !engine.rootObjects().isEmpty();
+            QCoreApplication::exit(loaded ? 0 : 1);
+        });
+    }
+    if (parser.isSet(shotOpt)) {
+        const QString file = parser.value(shotOpt);
+        QTimer::singleShot(1200, &app, [&engine, file] {
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+            const bool ok = window && window->grabWindow().save(file);
+            QCoreApplication::exit(ok ? 0 : 1);
+        });
+    }
     return app.exec();
 }

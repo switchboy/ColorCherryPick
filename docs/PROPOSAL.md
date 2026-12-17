@@ -24,7 +24,8 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] M2 protocol encoder (`core/Protocol.*`, golden tests from captured packets)
 - [x] M3 `KeyboardBackend` interface (blocking, `Status` results), `FakeBackend`, shared contract tests
 - [x] M4 `HidrawBackend` + sysfs discovery + descriptor parser; contract passes on fake, socketpair device and real hardware (`CCP_HARDWARE_TESTS=1`)
-- [ ] M5 app wiring: worker thread + corner busy spinner, colour picker, brightness
+- [x] M5 app: `KeyboardController` (worker thread, newest-request-wins), colour picker, brightness steps, keyboard preview, corner spinner, disconnect banner. Sends only on Apply.
+- [ ] M6 polish and packaging (desktop file, icon, install rules); later: profiles, effects
 
 ## Superseded section below
 The stack comparison and milestones below were written before these decisions.

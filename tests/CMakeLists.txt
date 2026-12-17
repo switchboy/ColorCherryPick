@@ -15,3 +15,12 @@ ccp_add_test(tst_hid_discovery)
 ccp_add_test(tst_hidraw_backend)
 ccp_add_test(tst_hidraw_hardware)
 set_tests_properties(tst_hidraw_hardware PROPERTIES LABELS hardware)
+
+if(TARGET ccp_appcore)
+  add_executable(tst_keyboard_controller tst_keyboard_controller.cpp)
+  target_include_directories(tst_keyboard_controller PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(tst_keyboard_controller PRIVATE ccp_appcore Qt6::Test)
+  add_test(NAME tst_keyboard_controller COMMAND tst_keyboard_controller)
+  set_tests_properties(tst_keyboard_controller PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

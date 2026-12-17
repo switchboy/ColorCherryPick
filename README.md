@@ -14,7 +14,8 @@ For the native KDE look install `qqc2-desktop-style` (falls back to Fusion).
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/app/colorcherrypick
+./build/app/colorcherrypick                  # real keyboard
+./build/app/colorcherrypick --fake-backend   # no hardware, UI only
 ```
 
 ## Keyboard access

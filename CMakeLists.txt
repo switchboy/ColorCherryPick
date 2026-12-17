@@ -15,6 +15,10 @@ else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+if(CCP_BUILD_TESTS)
+  enable_testing()
+endif()
+
 # core/ must stay free of Qt so it is testable and reusable headless.
 add_subdirectory(core)
 add_subdirectory(backend)
@@ -24,6 +28,5 @@ if(CCP_BUILD_APP)
 endif()
 
 if(CCP_BUILD_TESTS)
-  enable_testing()
   add_subdirectory(tests)
 endif()
