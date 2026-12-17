@@ -15,6 +15,10 @@
 - **UI requirement:** the default is whole-keyboard change (one colour/mode for all keys);
   a toggle switches to per-key editing (E2). Whole-keyboard stays the simple path.
 
+- **Legal hygiene:** only MIT-compatible, clean-room sources (see `spike-1.md`). No vendor installer data, no GPL tables.
+- **Deferred:** two-colour experiment ("later").
+- **Preview:** animated approximation of each effect (owner: "will look cool"). Reactive modes react to mouse clicks on the preview keys.
+
 Remaining plan: S1 (firmware modes) -> S2 (index map, read-only) -> E1 (firmware effects UI)
 -> E2 (per-key editor, game mode, static multi-colour gradients) -> E5 optional.
 

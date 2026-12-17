@@ -57,7 +57,13 @@ Conclusion: effects are one colour or the firmware rainbow. A second colour is n
 the vendor and is not expected to work. Not tested on hardware (it would mean writing into
 bytes that are always zero in vendor traffic).
 
-## Possible source for the key index map (spike S2)
-Cherry Utility 3.12 is available from cherry.de (42 680 KB, SHA-256
-2fa52325747ee96b560f8ba8c304fedc10d4ab75389258bfd8001168af4bb238). Its installer contains
-device layout XML. Plan: verify the checksum, extract only, never run it.
+## Key index map (spike S2): clean-room sources only
+Decision (owner): **do not download or extract Cherry's installer.** Its licence terms are
+unknown to us and copying their layout or skin data into an MIT project is a legal risk.
+Allowed sources:
+1. The keyboard's own read-only answers (`GetKeymap` 0x07, `GetKeyIndexes` 0x1B), which should
+   give a HID usage per key index. HID usage names come from the public USB HID usage tables.
+2. Empirical checks on the owner's keyboard: light one slot, the owner says which key lit.
+3. Our own key geometry for the preview, drawn by us.
+Not allowed: copying code or data tables from GPL projects (OpenRGB is GPL-2.0) or from vendor software.
+Also deferred by the owner: the two-colour experiment (writing a second colour into the zero bytes).
