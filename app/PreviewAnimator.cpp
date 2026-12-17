@@ -7,7 +7,8 @@
 
 namespace ccp {
 
-PreviewAnimator::PreviewAnimator(int intervalMs, QObject *parent) : QObject(parent) {
+PreviewAnimator::PreviewAnimator(int intervalMs, int demoDelayMs, int demoGapMs, QObject *parent)
+    : QObject(parent), m_demoDelayMs(demoDelayMs), m_demoGapMs(demoGapMs) {
     for (const PreviewKey &k : previewKeys()) {
         QVariantMap map;
         map["x"] = k.x;
@@ -19,6 +20,8 @@ PreviewAnimator::PreviewAnimator(int intervalMs, QObject *parent) : QObject(pare
     m_clock.start();
     m_timer.setInterval(intervalMs);
     connect(&m_timer, &QTimer::timeout, this, &PreviewAnimator::tick);
+    m_demoTimer.setSingleShot(true);
+    connect(&m_demoTimer, &QTimer::timeout, this, &PreviewAnimator::runDemo);
     tick();
 }
 
@@ -32,6 +35,7 @@ void PreviewAnimator::setMode(int mode) {
     m_params.mode = m;
     m_presses.clear();
     emit paramsChanged();
+    scheduleDemo(m_demoDelayMs);
     tick();
 }
 
@@ -41,6 +45,7 @@ void PreviewAnimator::setColor(const QColor &color) {
     if (m_params.color == c) return;
     m_params.color = c;
     emit paramsChanged();
+    scheduleDemo(m_demoDelayMs);
     tick();
 }
 
@@ -48,6 +53,7 @@ void PreviewAnimator::setRainbow(bool rainbow) {
     if (m_params.rainbow == rainbow) return;
     m_params.rainbow = rainbow;
     emit paramsChanged();
+    scheduleDemo(m_demoDelayMs);
     tick();
 }
 
@@ -56,6 +62,7 @@ void PreviewAnimator::setSpeed(int speed) {
     if (m_params.speed == s) return;
     m_params.speed = s;
     emit paramsChanged();
+    scheduleDemo(m_demoDelayMs);
     tick();
 }
 
@@ -64,6 +71,7 @@ void PreviewAnimator::setBrightness(int brightness) {
     if (m_brightness == b) return;
     m_brightness = b;
     emit paramsChanged();
+    scheduleDemo(m_demoDelayMs);
     tick();
 }
 
@@ -72,6 +80,31 @@ void PreviewAnimator::setRunning(bool running) {
     if (running) m_timer.start();
     else m_timer.stop();
     emit runningChanged();
+    scheduleDemo(m_demoDelayMs); // starts when shown, cancels when hidden
+}
+
+bool PreviewAnimator::reactive() const {
+    const ModeInfo *info = modeInfo(m_params.mode);
+    return info && info->reactive;
+}
+
+// Reactive effects only show something when a key is pressed, which is not obvious in a
+// preview. So after any change (waiting for it to settle) we press the G key ourselves.
+void PreviewAnimator::scheduleDemo(int delayMs) {
+    if (!running() || !reactive()) {
+        m_demoTimer.stop();
+        return;
+    }
+    m_demoTimer.start(delayMs);
+}
+
+void PreviewAnimator::runDemo() {
+    if (!running() || !reactive()) return;
+    press(static_cast<int>(previewDemoKeyIndex()));
+    ++m_demoCount;
+    // Replay once this round has finished, for as long as the mode stays reactive.
+    const double seconds = previewPressLifetime(m_params.mode, m_params.speed);
+    m_demoTimer.start(static_cast<int>(seconds * 1000.0) + m_demoGapMs);
 }
 
 void PreviewAnimator::press(int index) {

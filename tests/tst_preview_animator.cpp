@@ -77,6 +77,66 @@ private slots:
         QTest::qWait(60);
         QCOMPARE(frames.count(), n);
     }
+    // --- automatic demo press for reactive effects -----------------------------------
+    void reactiveModeDemosAPressOnTheGKeyAfterAChange() {
+        PreviewAnimator a(10, 20, 5000);
+        a.setMode(int(proto::Mode::SingleKey));
+        a.setColor(QColor(255, 0, 0));
+        a.setBrightness(4);
+        a.setRunning(true);
+        QTRY_VERIFY(a.demoCount() >= 1);
+        QVERIFY(a.colors().at(int(previewDemoKeyIndex())).value<QColor>().red() > 0);
+        QCOMPARE(a.colors().at(0).value<QColor>(), QColor(0, 0, 0)); // only the G key
+    }
+    void aBurstOfChangesGivesOneDemo() {
+        PreviewAnimator a(10, 80, 5000);
+        a.setMode(int(proto::Mode::Ripples));
+        a.setRunning(true);
+        for (int i = 0; i < 30; ++i) { // like dragging the colour picker
+            a.setColor(QColor(i * 8, 0, 0));
+            QTest::qWait(5);
+        }
+        QCOMPARE(a.demoCount(), 0); // each change restarted the wait
+        QTRY_COMPARE(a.demoCount(), 1);
+        QTest::qWait(150);
+        QCOMPARE(a.demoCount(), 1); // and the long gap means no repeat yet
+    }
+    void noDemoForModesThatDoNotNeedKeys() {
+        PreviewAnimator a(10, 20, 20);
+        a.setMode(int(proto::Mode::Wave));
+        a.setRunning(true);
+        a.setSpeed(1);
+        QTest::qWait(200);
+        QCOMPARE(a.demoCount(), 0);
+    }
+    void noDemoWhileNotRunning() {
+        PreviewAnimator a(10, 20, 20);
+        a.setMode(int(proto::Mode::Radiation));
+        a.setSpeed(1);
+        QTest::qWait(150);
+        QCOMPARE(a.demoCount(), 0);
+        a.setRunning(true); // becoming visible starts the demo
+        QTRY_VERIFY(a.demoCount() >= 1);
+    }
+    void stoppingCancelsAPendingDemo() {
+        PreviewAnimator a(10, 80, 20);
+        a.setMode(int(proto::Mode::Ripples));
+        a.setRunning(true);
+        a.setRunning(false);
+        QTest::qWait(200);
+        QCOMPARE(a.demoCount(), 0);
+    }
+    void demoRepeatsWhileTheModeStaysReactive() {
+        PreviewAnimator a(10, 10, 0);
+        a.setMode(int(proto::Mode::Ripples));
+        a.setSpeed(0); // fastest, so a round is about 1.4 s
+        a.setRunning(true);
+        QTRY_VERIFY_WITH_TIMEOUT(a.demoCount() >= 2, 5000);
+        const int n = a.demoCount();
+        a.setMode(int(proto::Mode::Wave)); // no longer reactive: the repeating stops
+        QTest::qWait(1800);
+        QCOMPARE(a.demoCount(), n);
+    }
     void catalogMirrorsTheCoreTable() {
         EffectCatalog c;
         QCOMPARE(c.modes().size(), 10);

@@ -37,4 +37,17 @@ const std::vector<PreviewKey> &previewKeys() {
     return keys;
 }
 
+std::size_t previewDemoKeyIndex() {
+    // Row 3 is Caps A S D F G ...: the G key is the sixth key of that row.
+    constexpr double kHomeRowY = 3.5;
+    constexpr int kGPositionInRow = 5;
+    int seen = 0;
+    const auto &keys = previewKeys();
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i].y != kHomeRowY) continue;
+        if (seen++ == kGPositionInRow) return i;
+    }
+    return 0;
+}
+
 } // namespace ccp

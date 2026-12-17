@@ -22,6 +22,14 @@ double speedFactor(proto::Speed s) {
 
 double frac(double v) { return v - std::floor(v); }
 
+// 0 -> 1 -> 0 over one period: a head that goes out and comes back without jumping.
+double pingPong(double v) { return 1.0 - std::fabs(2.0 * frac(v) - 1.0); }
+
+// Ripples: the front travels at 12 key units per second (scaled by speed); once it has
+// reached the farthest corner of the keyboard everything fades, over 0.5 s (scaled by speed).
+constexpr double kRippleFrontSpeed = 12.0;
+constexpr double kRippleFadeSeconds = 0.5;
+
 Rgb scaled(Rgb c, double k) {
     k = std::clamp(k, 0.0, 1.0);
     auto s = [k](std::uint8_t v) { return static_cast<std::uint8_t>(std::lround(v * k)); };
@@ -62,7 +70,10 @@ double previewPressLifetime(proto::Mode mode, proto::Speed speed) {
     const double f = speedFactor(speed);
     switch (mode) {
     case proto::Mode::Radiation: return kPreviewWidth / (6.0 * f) + 1.0;
-    case proto::Mode::Ripples: return 2.9;
+    case proto::Mode::Ripples:
+        // Worst case: a press in a corner, the front crossing the whole diagonal.
+        return std::hypot(kPreviewWidth, kPreviewHeight) / (kRippleFrontSpeed * f) +
+               kRippleFadeSeconds / f + 0.5;
     case proto::Mode::SingleKey: return 1.8;
     default: return 0;
     }
@@ -109,8 +120,8 @@ Rgb previewKeyColor(const PreviewParams &p, const PreviewKey &key, double t,
     }
     case proto::Mode::Scan: {
         const double s = (key.x / kPreviewWidth + key.y / kPreviewHeight) / 2.0;
-        double d = std::fabs(s - frac(t * 0.35));
-        d = std::min(d, 1.0 - d);
+        // Corner to corner and back (one way takes 2.5 s).
+        const double d = std::fabs(s - pingPong(t * 0.2));
         return scaled(p.color, 1.0 - d / 0.12);
     }
     case proto::Mode::Radiation: {
@@ -124,14 +135,18 @@ Rgb previewKeyColor(const PreviewParams &p, const PreviewKey &key, double t,
                       }));
     }
     case proto::Mode::Ripples: {
-        // All rows. The area behind the front stays lit until the effect times out.
-        constexpr double kHold = 2.5, kFade = 0.4;
+        // All rows. Everything the front has passed stays lit until the front reaches the
+        // farthest corner, then the whole lit area fades out together.
+        const double fade = kRippleFadeSeconds / f;
         return scaled(p.color, strongest(presses, t, [&](const PreviewPress &pr, double age) {
-                          if (age > kHold + kFade) return 0.0;
-                          const double front = age * 12.0 * f;
-                          const double dist = std::hypot(key.x - pr.x, key.y - pr.y);
-                          if (dist > front) return 0.0;
-                          return std::clamp((kHold + kFade - age) / kFade, 0.0, 1.0);
+                          double farthest = 0;
+                          for (double cx : {0.0, kPreviewWidth})
+                              for (double cy : {0.0, kPreviewHeight})
+                                  farthest = std::max(farthest, std::hypot(cx - pr.x, cy - pr.y));
+                          const double reach = farthest / (kRippleFrontSpeed * f);
+                          const double front = age * kRippleFrontSpeed * f;
+                          if (std::hypot(key.x - pr.x, key.y - pr.y) > front) return 0.0;
+                          return std::clamp(1.0 - (age - reach) / fade, 0.0, 1.0);
                       }));
     }
     case proto::Mode::SingleKey: {

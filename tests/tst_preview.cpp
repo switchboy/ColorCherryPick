@@ -80,6 +80,20 @@ private slots:
             QVERIFY(dark);
         }
     }
+    void scanBouncesCornerToCornerAndBack() {
+        const PreviewParams p = params(Mode::Scan);
+        const PreviewKey topLeft = key(0.5, 0.5), bottomRight = key(14.5, 5.5);
+        // One way takes 2.5 s: top-left at 0, bottom-right at 2.5, and back at 5.
+        QVERIFY(!isDark(previewKeyColor(p, topLeft, 0.0, kNone)));
+        QVERIFY(isDark(previewKeyColor(p, bottomRight, 0.0, kNone)));
+        QVERIFY(isDark(previewKeyColor(p, topLeft, 2.5, kNone)));
+        QVERIFY(!isDark(previewKeyColor(p, bottomRight, 2.5, kNone)));
+        QVERIFY(!isDark(previewKeyColor(p, topLeft, 5.0, kNone)));   // came back, no jump
+        QVERIFY(isDark(previewKeyColor(p, bottomRight, 5.0, kNone)));
+        // Heading back at 3.75 s the sweep is mid keyboard, same as on the way out at 1.25 s.
+        const PreviewKey mid = key(7.5, 3.0);
+        QCOMPARE(previewKeyColor(p, mid, 1.25, kNone), previewKeyColor(p, mid, 3.75, kNone));
+    }
     void radiationOnlyTouchesTheRowOfThePressedKey() {
         const PreviewParams p = params(Mode::Radiation);
         const std::vector<PreviewPress> presses = {{3.5, 1.5, 0.0}};
@@ -88,17 +102,32 @@ private slots:
         QVERIFY(isDark(previewKeyColor(p, key(3.5, 1.5), 0.5, presses)));   // dark behind the front
         QVERIFY(isDark(previewKeyColor(p, key(6.5, 3.5), 0.5, presses)));   // other row
     }
-    void ripplesCoverAllRowsAndStayLit() {
+    void ripplesCoverAllRowsThenFadeWhenTheFrontReachesTheEnd() {
         const PreviewParams p = params(Mode::Ripples);
         const std::vector<PreviewPress> presses = {{7.5, 2.5, 0.0}};
-        // age 0.2 s: front is 2.4 units out.
+        // Farthest corner is (0,6) or (15,6): hypot(7.5, 3.5) = 8.28. Medium front: 12 units/s,
+        // so it reaches the end at 0.69 s, then everything fades over 0.5 s.
         QVERIFY(!isDark(previewKeyColor(p, key(8.5, 2.5), 0.2, presses)));
-        QVERIFY(isDark(previewKeyColor(p, key(0.5, 0.5), 0.2, presses)));
-        // age 1 s: the front has passed the whole keyboard and everything stays lit.
-        QVERIFY(!isDark(previewKeyColor(p, key(0.5, 0.5), 1.0, presses)));
-        QVERIFY(!isDark(previewKeyColor(p, key(14.5, 5.5), 2.0, presses)));
-        // after the timeout it is dark again.
-        QVERIFY(isDark(previewKeyColor(p, key(7.5, 2.5), 3.2, presses)));
+        QVERIFY(isDark(previewKeyColor(p, key(0.5, 0.5), 0.2, presses)));   // not reached yet
+        QVERIFY(!isDark(previewKeyColor(p, key(0.5, 0.5), 0.65, presses))); // reached, still full
+        const int full = level(previewKeyColor(p, key(8.5, 2.5), 0.65, presses));
+        const int fading = level(previewKeyColor(p, key(8.5, 2.5), 0.94, presses));
+        QVERIFY(fading > 0 && fading < full);                              // everything fades together
+        QVERIFY(level(previewKeyColor(p, key(0.5, 0.5), 0.94, presses)) < full);
+        QVERIFY(isDark(previewKeyColor(p, key(8.5, 2.5), 1.3, presses)));   // gone
+    }
+    void rippleSpeedControlsBothSpreadAndFade() {
+        PreviewParams slow = params(Mode::Ripples), fast = slow;
+        slow.speed = proto::Speed::VerySlow;
+        fast.speed = proto::Speed::VeryFast;
+        const std::vector<PreviewPress> presses = {{7.5, 2.5, 0.0}};
+        // At 1.0 s the fast ripple has long finished fading, the slow one is still spreading.
+        QVERIFY(isDark(previewKeyColor(fast, key(8.5, 2.5), 1.0, presses)));
+        QVERIFY(!isDark(previewKeyColor(slow, key(8.5, 2.5), 1.0, presses)));
+        QVERIFY(isDark(previewKeyColor(slow, key(0.5, 0.5), 1.0, presses))); // not reached yet
+        // The slow ripple fades later and for longer than the medium one.
+        QVERIFY(previewPressLifetime(Mode::Ripples, proto::Speed::VerySlow) >
+                previewPressLifetime(Mode::Ripples, proto::Speed::VeryFast));
     }
     void singleKeyLightsOnlyThePressedKeyAndFadesSlowly() {
         const PreviewParams p = params(Mode::SingleKey);
@@ -121,6 +150,12 @@ private slots:
         QVERIFY(isDark(previewKeyColor(slow, key(12.5, 2.5), 0.3, presses)));
         QVERIFY(!isDark(previewKeyColor(fast, key(12.5, 2.5), 0.3, presses)));
     }
+    void demoKeyIsTheGKey() {
+        const PreviewKey &g = previewKeys()[previewDemoKeyIndex()];
+        QCOMPARE(g.x, 6.25); // home row: Caps(1.75) A S D F G
+        QCOMPARE(g.y, 3.5);
+        QCOMPARE(g.w, 1.0);
+    }
     void brightnessFactorIsMonotonic() {
         QCOMPARE(previewBrightnessFactor(proto::Brightness::Off), 0.0);
         QCOMPARE(previewBrightnessFactor(proto::Brightness::Full), 1.0);
@@ -133,7 +168,8 @@ private slots:
     }
     void pressLifetimes() {
         QCOMPARE(previewPressLifetime(Mode::Static, proto::Speed::Medium), 0.0);
-        QVERIFY(previewPressLifetime(Mode::Ripples, proto::Speed::Medium) > 2.5);
+        // Worst case press: front travels the keyboard diagonal (16.2 units at 12 units/s), then fades.
+        QVERIFY(previewPressLifetime(Mode::Ripples, proto::Speed::Medium) > 16.2 / 12.0 + 0.5);
         QVERIFY(previewPressLifetime(Mode::SingleKey, proto::Speed::Medium) >= 1.8);
     }
 };

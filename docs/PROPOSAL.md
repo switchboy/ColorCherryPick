@@ -31,6 +31,7 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] S1 spike: all 10 firmware modes verified on the 00c4 by eye (docs/spike-1.md); found and fixed the foreign-report bug
 - [ ] S2 spike: read-only index map; first per-key write on hardware
 - [x] E1 effects UI: mode selector, contextual controls, animated preview (core/PreviewAnimation, tested without a screen), one smoke launch per mode
+- [x] E1.1 preview fixes from owner feedback: Scan ping-pong, Ripples fade when the front reaches the end (speed-scaled), automatic demo press on G for reactive modes (debounced)
 - [ ] E2 per-key editor; E2 per-key editor with whole-keyboard default + per-key toggle (docs/EFFECTS-PROPOSAL.md)
 
 ## Superseded section below

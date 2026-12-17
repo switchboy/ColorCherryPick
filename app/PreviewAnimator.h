@@ -29,7 +29,10 @@ class PreviewAnimator : public QObject {
     Q_PROPERTY(double height READ height CONSTANT)
 
 public:
-    explicit PreviewAnimator(int intervalMs = 33, QObject *parent = nullptr);
+    // intervalMs: animation frame period. demoDelayMs: quiet time after a change before the
+    // automatic demo press. demoGapMs: pause between one demo finishing and the next.
+    explicit PreviewAnimator(int intervalMs = 33, int demoDelayMs = 250, int demoGapMs = 1000,
+                             QObject *parent = nullptr);
 
     QVariantList keys() const { return m_keys; }
     QVariantList colors() const { return m_colors; }
@@ -41,6 +44,7 @@ public:
     bool running() const { return m_timer.isActive(); }
     double width() const { return kPreviewWidth; }
     double height() const { return kPreviewHeight; }
+    int demoCount() const { return m_demoCount; } // automatic presses so far (for tests)
 
     void setMode(int mode);
     void setColor(const QColor &color);
@@ -61,9 +65,16 @@ signals:
     void runningChanged();
 
 private:
+    void scheduleDemo(int delayMs);
+    void runDemo();
+    bool reactive() const;
     double now() const { return m_clock.nsecsElapsed() / 1e9; }
 
     QTimer m_timer;
+    QTimer m_demoTimer;
+    int m_demoDelayMs;
+    int m_demoGapMs;
+    int m_demoCount = 0;
     QElapsedTimer m_clock;
     QVariantList m_keys;
     QVariantList m_colors;

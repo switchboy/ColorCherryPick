@@ -11,9 +11,9 @@ All parameters below were medium speed (2) and high brightness (3).
 | Breathing | 0x02 | whole keyboard fades bright and dark in one solid colour | yes | not tried |
 | Rolling | 0x0A | rainbow moving **down**; ignores the colour | ignored | n/a |
 | Curve | 0x0C | colour sweeps left to right, then right to left one row lower (snake) | yes | not tried |
-| Scan | 0x0F | colour moving diagonally, corner to corner | yes | not tried |
+| Scan | 0x0F | colour moving diagonally, corner to corner, **bouncing back and forth** (owner correction) | yes | not tried |
 | Radiation | 0x12 | **reactive.** Pressed key's **row only** lights, ripples outward along it, other keys dark, a dark wave follows behind the front | yes | not tried |
-| Ripples | 0x13 | **reactive.** Spreads from the pressed key over **all rows** to the keyboard edge, faster than Radiation, other keys dark, lit area **stays lit** until the effect times out | yes | not tried |
+| Ripples | 0x13 | **reactive.** Spreads from the pressed key over **all rows** to the keyboard edge, faster than Radiation, other keys dark, lit area **stays lit until the ripple reaches the end of the keyboard, then fades out**; ripple speed and fade follow the speed setting (owner correction) | yes | not tried |
 | SingleKey | 0x15 | **reactive.** Only the pressed key lights, **slow fade-out**, others dark | yes | not tried |
 | Static | 0x03 | solid colour (verified earlier) | yes | n/a |
 

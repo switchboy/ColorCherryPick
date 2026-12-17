@@ -80,7 +80,7 @@ ApplicationWindow {
         Label {
             Layout.alignment: Qt.AlignHCenter
             visible: root.info.reactive
-            text: qsTr("This effect reacts to key presses. Click keys in the preview to try it.")
+            text: qsTr("This effect reacts to key presses. The preview presses G for you; click keys to try your own.")
             font.italic: true
             opacity: 0.8
         }
