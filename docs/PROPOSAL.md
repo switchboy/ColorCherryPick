@@ -1,6 +1,24 @@
 # Cherry RGB for KDE: Proposal
 
-Status: DRAFT, awaiting architecture decisions (see "Decisions needed").
+Status: DECIDED (rev 2). C++17 / Qt6, native HID backend, MIT, global colour first.
+CLI spike (milestone 0) comes first to confirm protocol compatibility.
+
+## Decisions (rev 2)
+- Language: C++17 with Qt6 (QML UI), CMake. No Python in the shipped app.
+- Backend: native, no third party runtime dependency beyond Qt where possible.
+  Candidates to settle after the spike: raw `hidraw` (zero deps, Linux only)
+  vs libusb. Protocol was observed via cherryrgb-rs, which uses libusb and
+  detaches the kernel driver. The spike decides which transport we need.
+- Scope v1: global colour, brightness, basic static effect. Per-key and rainbow later.
+- Licence: MIT (cherryrgb-rs is MIT, so porting packet layouts is compatible;
+  do NOT copy OpenRGB code, it is GPL-2.0).
+- Root is never given to agents. One udev rule is installed by the user.
+
+## Superseded section below
+The stack comparison and milestones below were written before these decisions.
+Milestones 1 to 4 now mean: CMake skeleton, C++ core + profile store,
+`KeyboardBackend` interface + fake + tests, `HidBackend` replaying the verified packets.
+
 
 ## Goal
 A native-looking Qt6 GUI for configuring RGB on a Cherry keyboard under
