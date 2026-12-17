@@ -132,6 +132,35 @@ private slots:
         QVERIFY(c.connected());
         QVERIFY(!m_fake.load()->applied().empty());
     }
+    void applyEffectSendsEveryParameter() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        c.applyEffect(int(proto::Mode::Ripples), QColor(1, 2, 3), true, 1, 3);
+        QTRY_VERIFY(!c.busy());
+        const proto::Effect e = m_fake.load()->applied().back();
+        QCOMPARE(e.mode, proto::Mode::Ripples);
+        QCOMPARE(e.color, (Rgb{1, 2, 3}));
+        QVERIFY(e.rainbow);
+        QCOMPARE(e.speed, proto::Speed::Fast);
+        QCOMPARE(e.brightness, proto::Brightness::High);
+    }
+    void applyEffectClampsSpeedAndBrightness() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 99, -5);
+        QTRY_VERIFY(!c.busy());
+        QCOMPARE(m_fake.load()->applied().back().speed, proto::Speed::VerySlow);
+        QCOMPARE(m_fake.load()->applied().back().brightness, proto::Brightness::Off);
+    }
+    void unknownOrCustomModeIsRejectedWithoutSending() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        c.applyEffect(int(proto::Mode::Custom), Qt::red, false, 2, 2);
+        c.applyEffect(0x7f, Qt::red, false, 2, 2);
+        QVERIFY(!c.busy());
+        QVERIFY(!c.errorText().isEmpty());
+        QVERIFY(m_fake.load()->applied().empty());
+    }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());

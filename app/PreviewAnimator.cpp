@@ -1,0 +1,105 @@
+#include "app/PreviewAnimator.h"
+
+#include <algorithm>
+#include <QVariantMap>
+
+#include "core/ModeInfo.h"
+
+namespace ccp {
+
+PreviewAnimator::PreviewAnimator(int intervalMs, QObject *parent) : QObject(parent) {
+    for (const PreviewKey &k : previewKeys()) {
+        QVariantMap map;
+        map["x"] = k.x;
+        map["y"] = k.y;
+        map["w"] = k.w;
+        map["h"] = k.h;
+        m_keys.append(map);
+    }
+    m_clock.start();
+    m_timer.setInterval(intervalMs);
+    connect(&m_timer, &QTimer::timeout, this, &PreviewAnimator::tick);
+    tick();
+}
+
+QColor PreviewAnimator::color() const {
+    return QColor(m_params.color.r, m_params.color.g, m_params.color.b);
+}
+
+void PreviewAnimator::setMode(int mode) {
+    const auto m = static_cast<proto::Mode>(mode);
+    if (!modeInfo(m) || m_params.mode == m) return;
+    m_params.mode = m;
+    m_presses.clear();
+    emit paramsChanged();
+    tick();
+}
+
+void PreviewAnimator::setColor(const QColor &color) {
+    const Rgb c{static_cast<std::uint8_t>(color.red()), static_cast<std::uint8_t>(color.green()),
+                static_cast<std::uint8_t>(color.blue())};
+    if (m_params.color == c) return;
+    m_params.color = c;
+    emit paramsChanged();
+    tick();
+}
+
+void PreviewAnimator::setRainbow(bool rainbow) {
+    if (m_params.rainbow == rainbow) return;
+    m_params.rainbow = rainbow;
+    emit paramsChanged();
+    tick();
+}
+
+void PreviewAnimator::setSpeed(int speed) {
+    const auto s = static_cast<proto::Speed>(std::clamp(speed, 0, 4));
+    if (m_params.speed == s) return;
+    m_params.speed = s;
+    emit paramsChanged();
+    tick();
+}
+
+void PreviewAnimator::setBrightness(int brightness) {
+    const auto b = static_cast<proto::Brightness>(std::clamp(brightness, 0, 4));
+    if (m_brightness == b) return;
+    m_brightness = b;
+    emit paramsChanged();
+    tick();
+}
+
+void PreviewAnimator::setRunning(bool running) {
+    if (m_timer.isActive() == running) return;
+    if (running) m_timer.start();
+    else m_timer.stop();
+    emit runningChanged();
+}
+
+void PreviewAnimator::press(int index) {
+    const auto &keys = previewKeys();
+    if (index < 0 || static_cast<std::size_t>(index) >= keys.size()) return;
+    const PreviewKey &k = keys[static_cast<std::size_t>(index)];
+    m_presses.push_back({k.x, k.y, now()});
+    if (m_presses.size() > 32) m_presses.erase(m_presses.begin());
+    tick();
+}
+
+void PreviewAnimator::tick() {
+    const double t = now();
+
+    const double life = previewPressLifetime(m_params.mode, m_params.speed);
+    m_presses.erase(std::remove_if(m_presses.begin(), m_presses.end(),
+                                   [&](const PreviewPress &p) { return t - p.time > life + 0.5; }),
+                    m_presses.end());
+
+    const double factor = previewBrightnessFactor(m_brightness);
+    QVariantList colors;
+    colors.reserve(m_keys.size());
+    for (const PreviewKey &k : previewKeys()) {
+        const Rgb c = previewKeyColor(m_params, k, t, m_presses);
+        colors.append(QColor::fromRgbF(c.r / 255.0 * factor, c.g / 255.0 * factor, c.b / 255.0 * factor));
+    }
+    m_colors = colors;
+    emit colorsChanged();
+}
+
+} // namespace ccp

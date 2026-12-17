@@ -30,7 +30,8 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] M7 backend: `applyEffect` + `applyFrame`, generalised encoder, per-key chunk encoder; golden tests from 20 vendor-tool packets (not hardware captures)
 - [x] S1 spike: all 10 firmware modes verified on the 00c4 by eye (docs/spike-1.md); found and fixed the foreign-report bug
 - [ ] S2 spike: read-only index map; first per-key write on hardware
-- [ ] E1 effects UI; E2 per-key editor with whole-keyboard default + per-key toggle (docs/EFFECTS-PROPOSAL.md)
+- [x] E1 effects UI: mode selector, contextual controls, animated preview (core/PreviewAnimation, tested without a screen), one smoke launch per mode
+- [ ] E2 per-key editor; E2 per-key editor with whole-keyboard default + per-key toggle (docs/EFFECTS-PROPOSAL.md)
 
 ## Superseded section below
 The stack comparison and milestones below were written before these decisions.

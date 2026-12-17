@@ -2,6 +2,8 @@
 
 #include <QMetaObject>
 
+#include "core/ModeInfo.h"
+
 namespace ccp {
 
 class BackendWorker : public QObject {
@@ -19,15 +21,9 @@ public slots:
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
-    void applyStatic(const QColor &color, int brightness) {
+    void applyEffect(const ccp::proto::Effect &effect) {
         Status s = m_backend->open();
-        if (s.ok()) {
-            const int level = qBound(0, brightness, 4);
-            s = m_backend->applyStatic(Rgb{static_cast<std::uint8_t>(color.red()),
-                                           static_cast<std::uint8_t>(color.green()),
-                                           static_cast<std::uint8_t>(color.blue())},
-                                       static_cast<proto::Brightness>(level));
-        }
+        if (s.ok()) s = m_backend->applyEffect(effect);
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -52,10 +48,11 @@ private:
 
 KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalMs, QObject *parent)
     : QObject(parent), m_worker(new BackendWorker(std::move(factory))) {
+    qRegisterMetaType<ccp::proto::Effect>("ccp::proto::Effect");
     m_worker->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(this, &KeyboardController::requestConnect, m_worker, &BackendWorker::connectDevice);
-    connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyStatic);
+    connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyEffect);
     connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
     connect(m_worker, &BackendWorker::finished, this, &KeyboardController::onFinished);
     connect(m_worker, &BackendWorker::probed, this, &KeyboardController::onProbed);
@@ -90,8 +87,15 @@ void KeyboardController::reconnect() {
     emit requestConnect();
 }
 
-void KeyboardController::apply(const QColor &color, int brightness) {
-    const Pending p{color, brightness};
+namespace {
+Rgb toRgb(const QColor &c) {
+    return Rgb{static_cast<std::uint8_t>(c.red()), static_cast<std::uint8_t>(c.green()),
+               static_cast<std::uint8_t>(c.blue())};
+}
+} // namespace
+
+void KeyboardController::submit(const proto::Effect &effect) {
+    const Pending p{effect};
     if (m_busy) {
         m_pending = p;
         return;
@@ -99,9 +103,36 @@ void KeyboardController::apply(const QColor &color, int brightness) {
     dispatch(p);
 }
 
+void KeyboardController::apply(const QColor &color, int brightness) {
+    proto::Effect e;
+    e.mode = proto::Mode::Static;
+    e.color = toRgb(color);
+    e.brightness = static_cast<proto::Brightness>(qBound(0, brightness, 4));
+    submit(e);
+}
+
+void KeyboardController::applyEffect(int mode, const QColor &color, bool rainbow, int speed,
+                                     int brightness) {
+    const auto m = static_cast<proto::Mode>(mode);
+    if (!modeInfo(m)) {
+        if (m_errorText != "Unknown effect mode") {
+            m_errorText = "Unknown effect mode";
+            emit errorTextChanged();
+        }
+        return;
+    }
+    proto::Effect e;
+    e.mode = m;
+    e.color = toRgb(color);
+    e.rainbow = rainbow;
+    e.speed = static_cast<proto::Speed>(qBound(0, speed, 4));
+    e.brightness = static_cast<proto::Brightness>(qBound(0, brightness, 4));
+    submit(e);
+}
+
 void KeyboardController::dispatch(const Pending &p) {
     setBusy(true);
-    emit requestApply(p.color, p.brightness);
+    emit requestApply(p.effect);
 }
 
 void KeyboardController::updateConnection(bool connected, const QString &error) {

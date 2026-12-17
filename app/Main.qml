@@ -5,21 +5,40 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: root
     required property var controller
+    required property var catalog
+    required property var animator
+    property int initialIndex: 0
 
-    width: 820
-    height: 720
-    minimumWidth: 640
-    minimumHeight: 660
+    width: 860
+    height: 800
+    minimumWidth: 700
+    minimumHeight: 720
     visible: true
     title: "ColorCherryPick"
 
     readonly property var brightnessNames: [qsTr("Off"), qsTr("Low"), qsTr("Medium"),
                                             qsTr("High"), qsTr("Full")]
+    readonly property var speedNames: [qsTr("Very slow"), qsTr("Slow"), qsTr("Medium"),
+                                       qsTr("Fast"), qsTr("Very fast")]
+    readonly property var info: catalog.modes[modeBox.currentIndex]
+    readonly property bool showColor: info.usesColor && !(info.supportsRainbow && rainbowSwitch.checked)
+    // The slider reads left (slow) to right (fast); the firmware value counts the other way.
+    readonly property int firmwareSpeed: info.supportsSpeed ? 4 - speedSlider.value : 2
+
+    // Keep the preview in step with the controls, and pause it when nobody can see it.
+    Binding { target: root.animator; property: "mode"; value: root.info.mode }
+    Binding { target: root.animator; property: "color"; value: picker.value }
+    Binding { target: root.animator; property: "rainbow"
+              value: root.info.supportsRainbow && rainbowSwitch.checked }
+    Binding { target: root.animator; property: "speed"; value: root.firmwareSpeed }
+    Binding { target: root.animator; property: "brightness"; value: brightness.value }
+    Binding { target: root.animator; property: "running"
+              value: root.visible && root.visibility !== Window.Minimized }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 20
-        spacing: 16
+        spacing: 14
 
         // Disconnected / permission banner
         Frame {
@@ -46,7 +65,7 @@ ApplicationWindow {
         }
 
         Label {
-            text: qsTr("Preview (nothing is sent until you press Apply)")
+            text: qsTr("Preview: an approximation of the effect. Nothing is sent until you press Apply.")
             opacity: 0.7
         }
 
@@ -54,9 +73,16 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.maximumWidth: 640
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredHeight: width / 15.6 * 6.4
-            glow: picker.value
-            level: brightness.value
+            Layout.preferredHeight: implicitHeight
+            animator: root.animator
+        }
+
+        Label {
+            Layout.alignment: Qt.AlignHCenter
+            visible: root.info.reactive
+            text: qsTr("This effect reacts to key presses. Click keys in the preview to try it.")
+            font.italic: true
+            opacity: 0.8
         }
 
         RowLayout {
@@ -64,37 +90,75 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 32
 
-            ColorPicker {
-                id: picker
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-            }
-
+            // Left: colour
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 spacing: 10
+
+                ColorPicker {
+                    id: picker
+                    Layout.fillWidth: true
+                    visible: root.showColor
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: !root.showColor
+                    wrapMode: Text.WordWrap
+                    opacity: 0.7
+                    text: root.info.usesColor
+                          ? qsTr("The rainbow uses the keyboard's own colours.")
+                          : qsTr("This effect has no colour setting.")
+                }
+            }
+
+            // Right: mode and parameters
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 10
+
+                Label { text: qsTr("Effect") }
+                ComboBox {
+                    id: modeBox
+                    Layout.fillWidth: true
+                    model: root.catalog.modes
+                    textRole: "name"
+                    currentIndex: root.initialIndex
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    opacity: 0.75
+                    text: root.info.description
+                }
+
+                Switch {
+                    id: rainbowSwitch
+                    visible: root.info.supportsRainbow
+                    text: qsTr("Rainbow colours")
+                }
+
+                Label {
+                    visible: root.info.supportsSpeed
+                    text: qsTr("Speed: %1").arg(root.speedNames[speedSlider.value])
+                }
+                Slider {
+                    id: speedSlider
+                    visible: root.info.supportsSpeed
+                    Layout.fillWidth: true
+                    from: 0; to: 4; stepSize: 1; snapMode: Slider.SnapAlways
+                    value: 2
+                }
 
                 Label { text: qsTr("Brightness: %1").arg(root.brightnessNames[brightness.value]) }
                 Slider {
                     id: brightness
                     Layout.fillWidth: true
                     from: 0; to: 4; stepSize: 1; snapMode: Slider.SnapAlways
-                    value: 2
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Repeater {
-                        model: root.brightnessNames
-                        Label {
-                            required property string modelData
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: modelData
-                            font.pixelSize: 11
-                            opacity: 0.6
-                        }
-                    }
+                    value: 3
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -107,7 +171,10 @@ ApplicationWindow {
                 text: qsTr("Apply to keyboard")
                 highlighted: true
                 enabled: !root.controller.busy
-                onClicked: root.controller.apply(picker.value, brightness.value)
+                onClicked: root.controller.applyEffect(
+                               root.info.mode, picker.value,
+                               root.info.supportsRainbow && rainbowSwitch.checked,
+                               root.firmwareSpeed, brightness.value)
             }
         }
     }

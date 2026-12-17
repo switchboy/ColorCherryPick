@@ -6,7 +6,9 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include "app/EffectCatalog.h"
 #include "app/KeyboardController.h"
+#include "app/PreviewAnimator.h"
 #include "backend/FakeBackend.h"
 #include "backend/HidrawBackend.h"
 
@@ -20,7 +22,8 @@ int main(int argc, char *argv[]) {
     QCommandLineOption fakeOpt("fake-backend", "Run without hardware (in-memory keyboard).");
     QCommandLineOption smokeOpt("smoke-test", "Load the UI, then exit 0 (exit 1 if it failed).");
     QCommandLineOption shotOpt("screenshot", "Save a PNG of the window, then exit.", "file");
-    parser.addOptions({fakeOpt, smokeOpt, shotOpt});
+    QCommandLineOption modeOpt("mode", "Start with the effect at this list index (for tests and screenshots).", "index", "0");
+    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt});
     parser.process(app);
 
     QQmlApplicationEngine engine;
@@ -44,7 +47,13 @@ int main(int argc, char *argv[]) {
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.setInitialProperties({{"controller", QVariant::fromValue(&controller)}});
+    ccp::EffectCatalog catalog;
+    ccp::PreviewAnimator animator;
+    const int modeIndex = qBound(0, parser.value(modeOpt).toInt(), static_cast<int>(catalog.modes().size()) - 1);
+    engine.setInitialProperties({{"controller", QVariant::fromValue(&controller)},
+                                 {"catalog", QVariant::fromValue(&catalog)},
+                                 {"animator", QVariant::fromValue(&animator)},
+                                 {"initialIndex", modeIndex}});
     engine.loadFromModule("ColorCherryPick", "Main");
 
     if (parser.isSet(smokeOpt)) {

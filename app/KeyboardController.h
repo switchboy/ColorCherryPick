@@ -11,6 +11,9 @@
 #include <optional>
 
 #include "backend/KeyboardBackend.h"
+#include "core/Protocol.h"
+
+Q_DECLARE_METATYPE(ccp::proto::Effect)
 
 namespace ccp {
 
@@ -37,9 +40,14 @@ public:
     bool connected() const { return m_connected; }
     QString errorText() const { return m_errorText; }
 
-    // brightness: 0 (off) .. 4 (full). Opens the device first if needed.
+    // Static colour; brightness 0 (off) .. 4 (full). Opens the device first if needed.
     // If a request is already running, the newest one waits and replaces any older waiting one.
     Q_INVOKABLE void apply(const QColor &color, int brightness);
+
+    // Any selectable firmware mode (see core/ModeInfo.h). mode is a proto::Mode value,
+    // speed and brightness are 0..4 and clamped. Unknown modes set errorText and send nothing.
+    Q_INVOKABLE void applyEffect(int mode, const QColor &color, bool rainbow, int speed,
+                                 int brightness);
     Q_INVOKABLE void reconnect();
 
 signals:
@@ -49,7 +57,7 @@ signals:
 
     // Internal, to the worker thread.
     void requestConnect();
-    void requestApply(const QColor &color, int brightness);
+    void requestApply(const ccp::proto::Effect &effect);
     void requestProbe();
 
 private slots:
@@ -59,10 +67,10 @@ private slots:
 
 private:
     struct Pending {
-        QColor color;
-        int brightness;
+        proto::Effect effect;
     };
 
+    void submit(const proto::Effect &effect);
     void setBusy(bool busy);
     void updateConnection(bool connected, const QString &error);
     void dispatch(const Pending &p);
