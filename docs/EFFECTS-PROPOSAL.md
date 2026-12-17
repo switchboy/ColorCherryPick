@@ -1,4 +1,24 @@
-# Effects proposal (DRAFT, needs decisions)
+# Effects proposal
+
+## Decisions (rev 2, 2026-12-17)
+- **Built-in features only.** No streamed or app-rendered effects: they might wear the
+  keyboard's flash, and the owner does not want that risk. Dropped: E3 (host-rendered
+  gradients), E4 (key events, ripple over a background via the app), S4 (key event spike),
+  the replug persistence test and the fps cap. The key-capture privacy question goes away with them.
+- **No firmware modification.** Closed firmware, unknown MCU, undocumented bootloader,
+  real brick risk, and it would only buy custom multi-colour moving gradients.
+  The "never touch firmware or bootloader" safety rule stays.
+- Per-key custom colours are still in: one write per user Apply (what the vendor tool does), never per frame.
+- "Ripple over a solid background" is only possible if a firmware mode does it. S1 checks.
+- Still open: extending `KeyboardBackend` with `applyEffect` and `applyFrame` (decision 2 below).
+
+Remaining plan: S1 (firmware modes) -> S2 (index map, read-only) -> E1 (firmware effects UI)
+-> E2 (per-key editor, game mode, static multi-colour gradients) -> E5 optional.
+
+The sections below are the original draft; items marked dropped above are superseded.
+
+---
+
 
 Wishes:
 1. Moving gradients with multiple colours.
