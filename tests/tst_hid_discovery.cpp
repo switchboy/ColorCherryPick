@@ -3,7 +3,9 @@
 #include <fstream>
 
 #include "backend/HidDescriptor.h"
+#include "backend/HidrawBackend.h"
 #include "backend/HidrawDiscovery.h"
+#include <unistd.h>
 
 using namespace ccp;
 using Bytes = std::vector<std::uint8_t>;
@@ -69,6 +71,53 @@ private slots:
         QCOMPARE(QString::fromStdString(nodes[0].devPath), QString("/dev/hidraw2"));
         QCOMPARE(nodes[0].vendorId, std::uint16_t(0x046a));
         QCOMPARE(nodes[0].productId, std::uint16_t(0x00c4));
+    }
+    void descriptorHonoursPushAndPop() {
+        // Page 0xFF1C, Push, switch to the generic desktop page, Pop, then report id 4:
+        // after the Pop the page is 0xFF1C again, so the report belongs to it.
+        const Bytes d = {0x06, 0x1c, 0xff, 0xa4, 0x05, 0x01, 0xb4, 0x85, 0x04};
+        QVERIFY(descriptorHasReport(d, 0xFF1C, 4));
+        // Without the Pop the same report id sits under the generic desktop page.
+        const Bytes noPop = {0x06, 0x1c, 0xff, 0xa4, 0x05, 0x01, 0x85, 0x04};
+        QVERIFY(!descriptorHasReport(noPop, 0xFF1C, 4));
+        QVERIFY(descriptorHasReport(noPop, 0x0001, 4));
+        // A Pop with nothing pushed must not crash or change anything.
+        QVERIFY(!descriptorHasReport({0xb4, 0xb4, 0x85, 0x04}, 0xFF1C, 4));
+    }
+    void nodesAreOrderedNumericallyNotAlphabetically() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        for (const char *name : {"hidraw10", "hidraw2", "hidraw1"})
+            addNode(root, name, "0003:0000046A:000000C4", kVendorDescriptor);
+        DiscoveryPaths paths;
+        paths.sysClassHidraw = (root + "/sys").toStdString();
+        const auto nodes = findCherryControlNodes(paths);
+        QCOMPARE(nodes.size(), std::size_t(3));
+        QCOMPARE(QString::fromStdString(nodes[0].devPath), QString("/dev/hidraw1"));
+        QCOMPARE(QString::fromStdString(nodes[1].devPath), QString("/dev/hidraw2"));
+        QCOMPARE(QString::fromStdString(nodes[2].devPath), QString("/dev/hidraw10"));
+    }
+    void permissionMessageNamesTheNodeThatFailed() {
+        if (geteuid() == 0) QSKIP("root ignores file permissions");
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw7", "0003:0000046A:000000C4", kVendorDescriptor);
+        QDir().mkpath(root + "/dev");
+        QFile node(root + "/dev/hidraw7");
+        QVERIFY(node.open(QIODevice::WriteOnly));
+        node.close();
+        QVERIFY(QFile::setPermissions(node.fileName(), QFileDevice::Permissions()));
+
+        HidrawBackend::Options o;
+        o.discovery.sysClassHidraw = (root + "/sys").toStdString();
+        o.discovery.devRoot = (root + "/dev").toStdString();
+        HidrawBackend b(o);
+        const Status s = b.open();
+        QCOMPARE(s.code(), ErrorCode::PermissionDenied);
+        QVERIFY(s.message().find("hidraw7") != std::string::npos);
+        QVERIFY(s.message().find("udev") != std::string::npos);
     }
     void discoveryHandlesMissingSysfs() {
         DiscoveryPaths paths;

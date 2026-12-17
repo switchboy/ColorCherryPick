@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <chrono>
 
 #include <sys/socket.h>
 #include <unistd.h>
@@ -16,7 +17,14 @@ using namespace ccp;
 
 namespace {
 
-enum class Mode { Echo, Silent, WrongEcho, HangUp, StaleThenEcho, NoiseBeforeEcho };
+enum class Mode {
+    Echo, Silent, WrongEcho, HangUp, StaleThenEcho, NoiseBeforeEcho,
+    NoiseThenWrongEcho,   // recognisable foreign reports, then a wrong reply on our channel
+    SilentAfterFirst,     // echoes the first packet only
+    WrongOnceThenSlowEnd, // first reply is wrong; later ones fine, but the End echo is late
+    EndlessNoise,         // never echoes, keeps sending foreign reports
+    ShortEcho,            // replies with a truncated report on our channel
+};
 
 // A simulated keyboard on one end of a SOCK_SEQPACKET pair (keeps message
 // boundaries like hidraw does).
@@ -50,12 +58,47 @@ class TstHidrawBackend : public QObject {
             auto device = m_device;
             m_threads.emplace_back([deviceFd, mode, device] {
                 proto::Report r;
+                int count = 0;
                 for (;;) {
                     const ssize_t n = ::read(deviceFd, r.data(), r.size());
                     if (n <= 0) break;
                     { std::lock_guard<std::mutex> lock(device->mutex); device->received.push_back(r); }
+                    ++count;
                     if (mode == Mode::HangUp) break;
                     if (mode == Mode::Silent) continue;
+                    if (mode == Mode::SilentAfterFirst && count > 1) continue;
+                    if (mode == Mode::ShortEcho) {
+                        if (::write(deviceFd, r.data(), 10) < 0) break;
+                        continue;
+                    }
+                    if (mode == Mode::EndlessNoise) {
+                        const unsigned char noise[] = {0x03, 0xde, 0xad, 0xbe, 0xef};
+                        for (int i = 0; i < 400; ++i) {
+                            if (::send(deviceFd, noise, sizeof(noise), MSG_DONTWAIT | MSG_NOSIGNAL) < 0 &&
+                                errno != EAGAIN)
+                                break;
+                            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                        }
+                        continue;
+                    }
+                    if (mode == Mode::NoiseThenWrongEcho) {
+                        const unsigned char media[] = {0x03, 0xde, 0xad, 0xbe, 0xef};
+                        const unsigned char status[] = {0x05, 0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 0};
+                        if (::write(deviceFd, media, sizeof(media)) < 0) break;
+                        if (::write(deviceFd, status, sizeof(status)) < 0) break;
+                        const proto::Report wrong = proto::setTrailer();
+                        if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
+                        continue;
+                    }
+                    if (mode == Mode::WrongOnceThenSlowEnd) {
+                        if (count == 1) {
+                            const proto::Report wrong = proto::setTrailer();
+                            if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
+                            continue;
+                        }
+                        if (r == proto::transactionEnd())
+                            std::this_thread::sleep_for(std::chrono::milliseconds(60));
+                    }
                     if (mode == Mode::NoiseBeforeEcho) {
                         // Other report ids seen on the real node (3 and 9 bytes long).
                         const unsigned char media[] = {0x03, 0x01, 0x04};
@@ -219,6 +262,64 @@ private slots:
         QVERIFY(!m_device->received.empty());
         QVERIFY(m_device->received.back() == proto::transactionEnd()); // not left half-open
     }
+    // --- robustness found by the code reviews ---------------------------------------
+    void timeoutMidTransactionStillSendsEnd() {
+        m_mode = Mode::SilentAfterFirst;
+        {
+            HidrawBackend b(options(60));
+            QVERIFY(b.open().ok());
+            QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
+            QVERIFY(!b.isOpen());
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QCOMPARE(m_device->received.size(), std::size_t(3)); // start, set, then the abort
+        QVERIFY(m_device->received.back() == proto::transactionEnd());
+    }
+    void lateEchoOfTheAbortPacketDoesNotPoisonTheNextApply() {
+        m_mode = Mode::WrongOnceThenSlowEnd;
+        HidrawBackend b(options(400));
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        const Status again = b.applyStatic({2, 2, 2}, proto::Brightness::Low); // right away
+        QVERIFY2(again.ok(), again.message().c_str());
+    }
+    void foreignReportBytesNeverAppearInErrorMessages() {
+        const char *secrets[] = {"dead", "beef", "cafe", "babe"};
+        for (Mode mode : {Mode::NoiseThenWrongEcho, Mode::EndlessNoise}) {
+            m_mode = mode;
+            HidrawBackend b(options(80));
+            QVERIFY(b.open().ok());
+            const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+            QVERIFY(!s.ok());
+            for (const char *secret : secrets)
+                QVERIFY2(s.message().find(secret) == std::string::npos, s.message().c_str());
+            b.close();
+            cleanup();
+        }
+    }
+    void endlessForeignNoiseStillTimesOutOnTime() {
+        m_mode = Mode::EndlessNoise;
+        HidrawBackend b(options(100));
+        QVERIFY(b.open().ok());
+        QElapsedTimer timer;
+        timer.start();
+        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
+        QVERIFY2(timer.elapsed() >= 90 && timer.elapsed() < 450, qPrintable(QString::number(timer.elapsed())));
+    }
+    void shortReportOnOurChannelIsProtocolError() {
+        m_mode = Mode::ShortEcho;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+    }
+    void openerReportingSuccessWithoutADeviceIsAnError() {
+        HidrawBackend::Options o;
+        o.opener = [](int &fd) { fd = -1; return Status::success(); };
+        HidrawBackend b(o);
+        QVERIFY(!b.open().ok());
+        QVERIFY(!b.isOpen());
+    }
     void permissionDeniedPassesThrough() {
         HidrawBackend::Options o;
         o.opener = [](int &) {
@@ -228,12 +329,16 @@ private slots:
         QCOMPARE(b.open().code(), ErrorCode::PermissionDenied);
         QVERIFY(!b.isOpen());
     }
-    void missingKeyboardReportsNotFoundOrPermission() {
-        // Default opener on a machine without the keyboard (or without access).
-        HidrawBackend b;
-        const Status s = b.open();
-        if (s.ok()) QSKIP("A real keyboard is attached and accessible");
-        QVERIFY(s.code() == ErrorCode::DeviceNotFound || s.code() == ErrorCode::PermissionDenied);
+    void noKeyboardUnderTheDiscoveryRootIsDeviceNotFound() {
+        // Never touches the real /sys or /dev: discovery is pointed at an empty directory.
+        QTemporaryDir empty;
+        QVERIFY(empty.isValid());
+        HidrawBackend::Options o;
+        o.discovery.sysClassHidraw = empty.path().toStdString();
+        o.discovery.devRoot = empty.path().toStdString();
+        HidrawBackend b(o);
+        QCOMPARE(b.open().code(), ErrorCode::DeviceNotFound);
+        QVERIFY(!b.isOpen());
     }
 };
 

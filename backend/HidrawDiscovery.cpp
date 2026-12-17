@@ -40,7 +40,11 @@ std::vector<std::uint8_t> readFile(const fs::path &path) {
 std::vector<HidrawNode> findCherryControlNodes(const DiscoveryPaths &paths) {
     std::vector<HidrawNode> result;
     std::error_code ec;
-    for (const auto &entry : fs::directory_iterator(paths.sysClassHidraw, ec)) {
+    fs::directory_iterator it(paths.sysClassHidraw, ec);
+    // Advance with the error_code overload: sysfs can change under us (unplug) and the
+    // throwing operator++ would escape into the worker thread.
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        const fs::directory_entry &entry = *it;
         const std::string name = entry.path().filename().string();
         if (name.rfind("hidraw", 0) != 0) continue;
 
@@ -54,8 +58,16 @@ std::vector<HidrawNode> findCherryControlNodes(const DiscoveryPaths &paths) {
         node.devPath = (fs::path(paths.devRoot) / name).string();
         result.push_back(node);
     }
-    std::sort(result.begin(), result.end(),
-              [](const HidrawNode &a, const HidrawNode &b) { return a.devPath < b.devPath; });
+    // hidraw10 must come after hidraw2, so compare the numeric suffix first.
+    auto number = [](const std::string &path) {
+        const auto pos = path.find_last_not_of("0123456789");
+        const std::string digits = path.substr(pos + 1);
+        return digits.empty() ? -1L : std::stol(digits);
+    };
+    std::sort(result.begin(), result.end(), [&](const HidrawNode &a, const HidrawNode &b) {
+        const long na = number(a.devPath), nb = number(b.devPath);
+        return na != nb ? na < nb : a.devPath < b.devPath;
+    });
     return result;
 }
 

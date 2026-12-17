@@ -8,8 +8,11 @@ bool descriptorHasReport(const std::vector<std::uint8_t> &d, std::uint16_t usage
     constexpr int kTypeGlobal = 1;
     constexpr int kTagUsagePage = 0x0;
     constexpr int kTagReportId = 0x8;
+    constexpr int kTagPush = 0xA;
+    constexpr int kTagPop = 0xB;
 
     std::uint16_t page = 0;
+    std::vector<std::uint16_t> pushed; // Push/Pop save and restore the global state
     std::size_t i = 0;
     while (i < d.size()) {
         const std::uint8_t prefix = d[i];
@@ -31,6 +34,11 @@ bool descriptorHasReport(const std::vector<std::uint8_t> &d, std::uint16_t usage
         if (type == kTypeGlobal) {
             if (tag == kTagUsagePage) page = static_cast<std::uint16_t>(value);
             else if (tag == kTagReportId && page == usagePage && value == reportId) return true;
+            else if (tag == kTagPush) pushed.push_back(page);
+            else if (tag == kTagPop && !pushed.empty()) {
+                page = pushed.back();
+                pushed.pop_back();
+            }
         }
         i += 1 + size;
     }

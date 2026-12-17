@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include "backend/HidrawDiscovery.h"
 #include "backend/KeyboardBackend.h"
 
 namespace ccp {
@@ -14,7 +15,8 @@ public:
 
     struct Options {
         int timeoutMs = 500; // per packet, waiting for the echo
-        Opener opener;       // empty: discover the real keyboard under /sys and /dev
+        Opener opener;       // empty: discover the keyboard under `discovery`
+        DiscoveryPaths discovery; // where the default opener looks (tests point it elsewhere)
     };
 
     HidrawBackend() : HidrawBackend(Options{}) {}
@@ -30,7 +32,14 @@ public:
     Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) override;
 
 private:
+    bool writeReport(const proto::Report &packet);
+    // Waits (bounded by the timeout) for the next report on OUR channel (id 0x04),
+    // skipping reports of other ids without looking at them. A Timeout leaves the fd open.
+    Status readOwnReport(proto::Report &out, ssize_t &got);
     Status exchange(const proto::Report &packet);
+    // Best effort: tell the keyboard the transaction is over and swallow its echo, so a
+    // late echo cannot be mistaken for the answer to the next packet.
+    void abortTransaction();
     Status sendAll(const proto::Report *first, std::size_t count);
     void drainInput();
 
