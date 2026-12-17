@@ -1,0 +1,100 @@
+# Cherry RGB for KDE: Proposal
+
+Status: DRAFT, awaiting architecture decisions (see "Decisions needed").
+
+## Goal
+A native-looking Qt6 GUI for configuring RGB on a Cherry keyboard under
+KDE Plasma / Wayland, replacing the Windows-only Cherry Utility and the
+terminal-only community tools.
+
+## Facts about this machine
+- Keyboard: `046a:00c4` CHERRY MX BOARD 2.0S FL RGB
+- Session: KDE Plasma, Wayland. Qt 6.12, PySide6 6.12, hidapi, libusb installed.
+- `/dev/hidraw*` is root-only, so a udev rule is needed for unprivileged access.
+- Not installed: cherryrgb, OpenRGB.
+
+## Prior art (we reuse the protocol knowledge, not the UX)
+- cherryrgb-rs (MIT): Rust lib + CLI. Animations, brightness, per-key colours,
+  colour profiles from files. Most complete. AUR package `cherryrgb`.
+- OpenRGB `CherryKeyboardController` (GPL-2.0): independent implementation
+  of the same protocol, lists PID 0x00C4.
+- cherrymxboard30s-rgb (C++): older, superseded.
+
+## Risks
+1. **PID 0x00C4 is listed as UNTESTED** in cherryrgb-rs. The protocol is
+   probably identical, but this is unverified. We must verify before building on it.
+2. The protocol is reverse engineered. Wrong packets could misbehave; the
+   projects warn about bricking. We only replay known-good packet shapes and
+   never touch firmware or bootloader commands.
+3. Known quirk: after LED changes some boards spam ghost keycodes
+   (kernel HID driver conflict). Upstream works around it with kernel driver
+   detach or a UHID service. Needs a decision if it reproduces here.
+4. Colours cannot be read back from the keyboard. The app must own and persist
+   its state (profiles on disk) as the source of truth.
+
+## Proposed architecture
+
+```
+ QML UI (Kirigami / QtQuick Controls, org.kde.desktop style)
+        |  Qt properties, signals
+ ViewModels (Python, QObject): DeviceModel, ProfileModel, KeymapModel
+        |  plain Python API
+ Core (no Qt imports): Profile, Effect, Colour, ProfileStore (TOML/JSON)
+        |  KeyboardBackend (abstract interface)
+ Backends: FakeBackend (tests) | CherryRgbCliBackend | NativeHidBackend
+```
+
+Key rule: **the Core and backends never import Qt**, so they are testable
+headless and swappable. The backend interface is the main architectural seam.
+
+### Stack options for the architecture decision
+| | A. Python + PySide6 + QML (recommended) | B. Rust core + cxx-qt | C. C++ Qt6 + QML |
+|---|---|---|---|
+| Iteration speed | Fastest | Slow builds, FFI friction | Medium |
+| Reuse cherryrgb-rs | Via CLI, or port protocol | Direct crate use | Reimplement or FFI |
+| KDE look | QML + Kirigami works | Same | Same, best KDE integration |
+| Packaging | Python deps (AUR ok) | Single binary | Single binary |
+| Fit for agent workflow | High (small testable modules) | Medium | Medium |
+
+Recommendation: **A**, with the backend behind an interface. Start with
+`CherryRgbCliBackend` (wraps the proven CLI), and only write `NativeHidBackend`
+once the UI and profile model are stable and we know the exact surface we need.
+This keeps early milestones low-risk and shippable.
+
+## Milestones (each is a small, reviewable deliverable)
+
+| # | Deliverable | Done when |
+|---|---|---|
+| 0 | **Hardware spike** (no app code): install cherryrgb, add udev rule, set a static colour on the 00c4 | Colour changes, no ghost keys; findings in `docs/spike-0.md` |
+| 1 | Repo skeleton: pyproject, ruff, pytest, CI-less local `make check` | `make check` passes on empty app |
+| 2 | Core domain model + ProfileStore with tests | Round-trips profiles; no Qt, no hardware |
+| 3 | Backend interface + FakeBackend + contract tests | Same contract tests can run against any backend |
+| 4 | CherryRgbCliBackend | Contract tests pass against the real keyboard (opt-in marker) |
+| 5 | Minimal window: pick effect, colour, brightness, speed; Apply | Works on Wayland, follows Breeze theme |
+| 6 | Per-key colour editor (keyboard layout view, click and drag paint) | Layout for 2.0S ISO/US from key index map |
+| 7 | Profiles: save, load, switch, tray icon, restore on login | Survives reboot via user systemd unit |
+| 8 | Polish: Kirigami, dark/light, i18n hooks, desktop file, icon | |
+| 9 | Optional: NativeHidBackend, per-app profile switching (KWin script/D-Bus) | |
+
+## Agent workflow
+- **You own architecture.** Agents never change the layering, the backend
+  interface or dependencies without an approved proposal note.
+- **One milestone = one branch = one PR-sized diff** (target under ~400 changed lines).
+- **Agent loop per milestone:** (1) agent restates the contract and acceptance
+  criteria, (2) you approve, (3) agent implements with tests first, (4) agent
+  reports what it ran and what it did not, (5) you review the diff, (6) merge.
+- **Subagents** are used for bounded, parallel work with an explicit contract:
+  inputs, outputs, files they may touch, and a test that proves it. Examples:
+  protocol research from upstream sources (read-only, produces notes),
+  keyboard layout key-index map, test fixtures. A subagent never touches the
+  hardware or edits files outside its listed scope.
+- **Hardware safety:** only the main session sends packets to the real
+  keyboard, only through the backend interface, and only with your go-ahead.
+- Conventional commits, no force pushes, `main` stays green.
+
+## Decisions needed from you
+1. Stack: A (recommended), B or C?
+2. Backend strategy: CLI wrapper first (recommended) or native HID from the start?
+3. Scope for v1: effects and global colour only, or per-key colours as well?
+4. Name and licence (MIT matches upstream; GPL-2.0 if we port from OpenRGB).
+5. OK to run Milestone 0, which needs `sudo` for the udev rule and an AUR install?
