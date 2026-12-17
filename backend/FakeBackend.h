@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <optional>
 #include <vector>
 
@@ -27,7 +28,7 @@ public:
 
 private:
     bool m_open = false;
-    bool m_present = true;
+    std::atomic<bool> m_present{true}; // tests flip it from another thread
     std::optional<ErrorCode> m_nextApplyFailure;
     std::vector<Applied> m_applied;
 };

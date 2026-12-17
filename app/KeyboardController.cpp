@@ -31,24 +31,41 @@ public slots:
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
+    // Re-opens the device node. Sends nothing to the keyboard; a failed open
+    // means it is gone, a successful one means it is (back) there.
+    void probeDevice() {
+        m_backend->close();
+        const Status s = m_backend->open();
+        emit probed(m_backend->isOpen(), QString::fromStdString(s.message()));
+    }
+
     void shutdown() { m_backend.reset(); }
 
 signals:
     void finished(bool ok, bool connected, const QString &message);
+    void probed(bool connected, const QString &message);
 
 private:
     KeyboardController::BackendFactory m_factory;
     std::unique_ptr<KeyboardBackend> m_backend;
 };
 
-KeyboardController::KeyboardController(BackendFactory factory, QObject *parent)
+KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalMs, QObject *parent)
     : QObject(parent), m_worker(new BackendWorker(std::move(factory))) {
     m_worker->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(this, &KeyboardController::requestConnect, m_worker, &BackendWorker::connectDevice);
     connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyStatic);
+    connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
     connect(m_worker, &BackendWorker::finished, this, &KeyboardController::onFinished);
+    connect(m_worker, &BackendWorker::probed, this, &KeyboardController::onProbed);
     m_thread.start();
+
+    if (pollIntervalMs > 0) {
+        m_pollTimer.setInterval(pollIntervalMs);
+        connect(&m_pollTimer, &QTimer::timeout, this, &KeyboardController::pollTick);
+        m_pollTimer.start();
+    }
 
     QMetaObject::invokeMethod(m_worker, &BackendWorker::init, Qt::QueuedConnection);
     reconnect();
@@ -87,16 +104,29 @@ void KeyboardController::dispatch(const Pending &p) {
     emit requestApply(p.color, p.brightness);
 }
 
-void KeyboardController::onFinished(bool ok, bool connected, const QString &message) {
+void KeyboardController::updateConnection(bool connected, const QString &error) {
     if (m_connected != connected) {
         m_connected = connected;
         emit connectedChanged();
     }
-    const QString error = ok ? QString() : message;
     if (m_errorText != error) {
         m_errorText = error;
         emit errorTextChanged();
     }
+}
+
+// Skipped while the user's own request is in flight. It never touches `busy`,
+// so the corner spinner does not flicker every poll.
+void KeyboardController::pollTick() {
+    if (!m_busy) emit requestProbe();
+}
+
+void KeyboardController::onProbed(bool connected, const QString &message) {
+    updateConnection(connected, connected ? QString() : message);
+}
+
+void KeyboardController::onFinished(bool ok, bool connected, const QString &message) {
+    updateConnection(connected, ok ? QString() : message);
 
     if (m_pending) {
         const Pending p = *m_pending;

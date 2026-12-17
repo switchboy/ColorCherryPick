@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QThread>
+#include <QTimer>
 
 #include <functional>
 #include <memory>
@@ -26,7 +27,10 @@ class KeyboardController : public QObject {
 public:
     using BackendFactory = std::function<std::unique_ptr<KeyboardBackend>()>;
 
-    explicit KeyboardController(BackendFactory factory, QObject *parent = nullptr);
+    // Every pollIntervalMs (0 = never) the controller re-checks that the keyboard
+    // is reachable, so unplugging and replugging is noticed without user action.
+    explicit KeyboardController(BackendFactory factory, int pollIntervalMs = 30000,
+                                QObject *parent = nullptr);
     ~KeyboardController() override;
 
     bool busy() const { return m_busy; }
@@ -46,9 +50,12 @@ signals:
     // Internal, to the worker thread.
     void requestConnect();
     void requestApply(const QColor &color, int brightness);
+    void requestProbe();
 
 private slots:
     void onFinished(bool ok, bool connected, const QString &message);
+    void onProbed(bool connected, const QString &message);
+    void pollTick();
 
 private:
     struct Pending {
@@ -57,9 +64,11 @@ private:
     };
 
     void setBusy(bool busy);
+    void updateConnection(bool connected, const QString &error);
     void dispatch(const Pending &p);
 
     QThread m_thread;
+    QTimer m_pollTimer;
     BackendWorker *m_worker = nullptr;
     bool m_busy = false;
     bool m_connected = false;

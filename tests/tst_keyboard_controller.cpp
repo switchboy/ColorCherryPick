@@ -26,13 +26,13 @@ private slots:
     void init() { m_fake = nullptr; m_present = true; }
 
     void connectsOnStartup() {
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         QVERIFY(!c.busy());
         QVERIFY(c.errorText().isEmpty());
     }
     void applySendsColorAndBrightness() {
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         c.apply(QColor(10, 20, 30), 3);
         QVERIFY(c.busy());
@@ -43,7 +43,7 @@ private slots:
         QCOMPARE(applied[0].brightness, proto::Brightness::High);
     }
     void brightnessIsClamped() {
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         c.apply(Qt::red, 99);
         QTRY_VERIFY(!c.busy());
@@ -51,7 +51,7 @@ private slots:
     }
     void missingDeviceReportsErrorAndRecovers() {
         m_present = false;
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());
         QVERIFY(!c.connected());
         QVERIFY(!c.errorText().isEmpty());
@@ -63,7 +63,7 @@ private slots:
     }
     void applyOpensDeviceWhenNotConnected() {
         m_present = false;
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());
         m_fake.load()->setDevicePresent(true);
         c.apply(Qt::green, 2);
@@ -72,7 +72,7 @@ private slots:
         QCOMPARE(m_fake.load()->applied().size(), std::size_t(1));
     }
     void ioErrorMarksDisconnected() {
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         m_fake.load()->failNextApply(ErrorCode::IoError);
         c.apply(Qt::blue, 1);
@@ -81,7 +81,7 @@ private slots:
         QVERIFY(!c.errorText().isEmpty());
     }
     void requestsWhileBusyKeepOnlyTheNewest() {
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         c.apply(Qt::red, 0);
         c.apply(Qt::green, 1); // replaced by the next one
@@ -92,8 +92,48 @@ private slots:
         QCOMPARE(applied[0].color, (Rgb{255, 0, 0}));
         QCOMPARE(applied[1].color, (Rgb{0, 0, 255}));
     }
+    void pollingNoticesUnplug() {
+        KeyboardController c(factory(), 30);
+        QTRY_VERIFY(c.connected());
+        m_fake.load()->setDevicePresent(false);
+        QTRY_VERIFY(!c.connected());
+        QVERIFY(!c.errorText().isEmpty());
+    }
+    void pollingReconnectsAutomatically() {
+        m_present = false;
+        KeyboardController c(factory(), 30);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(!c.connected());
+        m_fake.load()->setDevicePresent(true);
+        QTRY_VERIFY(c.connected());
+        QVERIFY(c.errorText().isEmpty());
+    }
+    void pollingNeverTogglesBusy() {
+        KeyboardController c(factory(), 20);
+        QTRY_VERIFY(c.connected());
+        QSignalSpy busy(&c, &KeyboardController::busyChanged);
+        QTest::qWait(250); // many poll ticks
+        QCOMPARE(busy.count(), 0);
+        QVERIFY(c.connected());
+    }
+    void pollingDisabledWithZeroInterval() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        m_fake.load()->setDevicePresent(false);
+        QTest::qWait(150);
+        QVERIFY(c.connected()); // nobody looked
+    }
+    void applyStillWorksAfterPollsReopenedTheDevice() {
+        KeyboardController c(factory(), 20);
+        QTRY_VERIFY(c.connected());
+        QTest::qWait(100);
+        c.apply(Qt::red, 4);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.connected());
+        QVERIFY(!m_fake.load()->applied().empty());
+    }
     void busySignalsToggle() {
-        KeyboardController c(factory());
+        KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());
         QSignalSpy spy(&c, &KeyboardController::busyChanged);
         c.apply(Qt::red, 4);
