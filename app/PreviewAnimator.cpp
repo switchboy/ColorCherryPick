@@ -131,6 +131,9 @@ void PreviewAnimator::tick() {
         const Rgb c = previewKeyColor(m_params, k, t, m_presses);
         colors.append(QColor::fromRgbF(c.r / 255.0 * factor, c.g / 255.0 * factor, c.b / 255.0 * factor));
     }
+    // A solid colour, or a reactive effect nobody has triggered, looks the same every frame:
+    // do not make 74 QML delegates re-evaluate for nothing.
+    if (colors == m_colors) return;
     m_colors = colors;
     emit colorsChanged();
 }

@@ -77,6 +77,27 @@ private slots:
         QTest::qWait(60);
         QCOMPARE(frames.count(), n);
     }
+    void framesThatChangeNothingAreNotAnnounced() {
+        PreviewAnimator a(10);
+        a.setMode(int(proto::Mode::Static));
+        a.setRunning(true);
+        QSignalSpy spy(&a, &PreviewAnimator::colorsChanged);
+        QTest::qWait(150); // a dozen frames of a solid colour
+        QCOMPARE(spy.count(), 0);
+        a.setColor(QColor(10, 20, 30)); // a real change is announced
+        QVERIFY(spy.count() >= 1);
+    }
+    void reactiveModeIsIdleUntilSomethingHappens() {
+        PreviewAnimator a(10, 5000, 5000); // demo far away
+        a.setMode(int(proto::Mode::Ripples));
+        a.setRunning(true);
+        QSignalSpy spy(&a, &PreviewAnimator::colorsChanged);
+        QTest::qWait(120);
+        QCOMPARE(spy.count(), 0);
+        a.press(3);
+        QVERIFY(spy.count() >= 1);
+    }
+
     // --- automatic demo press for reactive effects -----------------------------------
     void reactiveModeDemosAPressOnTheGKeyAfterAChange() {
         PreviewAnimator a(10, 20, 5000);

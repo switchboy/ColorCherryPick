@@ -20,6 +20,7 @@ target_link_libraries(colorcherrypick PRIVATE
 if(CCP_BUILD_TESTS)
   # Headless: loads the whole UI against the fake backend and exits.
   # One launch per effect so a QML error in any mode's controls fails the build.
+  # Keep the range in step with selectableModes() (tests/tst_mode_info.cpp asserts the count, 10).
   foreach(index RANGE 0 9)
     add_test(NAME app_smoke_mode_${index}
       COMMAND colorcherrypick --fake-backend --smoke-test --mode ${index})

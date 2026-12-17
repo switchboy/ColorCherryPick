@@ -51,8 +51,9 @@ Mode byte at offset 9 of the SetAnimation packet (we already send mode 0x03 = st
 | others | 0x04..0x0F, 0x12 | some | some | radar, vortex, fire, stars, rain, rolling, curve, scan, radiation (some unofficial) |
 
 ### Per-key "Custom" mode (static, firmware holds it)
-Mode 0x08, then `SetCustomLED` packets (command 0x0B): 54 data bytes each,
-3 bytes (RGB) per key slot, about 125 slots, so about 7 packets per full frame.
+Mode 0x08, then `SetCustomLED` packets (command 0x0B): 56 data bytes each (the last one 42),
+3 bytes (RGB) per key slot, 126 slots, so 7 packets per full frame (matches the vendor packets in
+`tests/tst_protocol.cpp`). An earlier draft of this document said 54 bytes and about 125 slots; that was wrong.
 Keys are addressed by INDEX. The index to physical key mapping for the 00c4 is
 unknown. The state queries the vendor tool sends (commands 0x07 `GetKeymap`,
 0x1B `GetKeyIndexes`) probably give it to us for free. Read-only, safe.

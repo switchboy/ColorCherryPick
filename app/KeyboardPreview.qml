@@ -24,7 +24,7 @@ Item {
         border.width: 2
         border.color: root.mix(Qt.color("#2a2d33"), glow, 0.5)
 
-        // The frame picks up the average glow of the first key row for a soft halo.
+        // The frame picks up the colour of a key near the middle for a soft halo.
         readonly property color glow: root.animator.colors.length > 0
                                       ? root.animator.colors[Math.floor(root.animator.colors.length / 2)]
                                       : "#000000"

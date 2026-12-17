@@ -26,6 +26,18 @@ int main(int argc, char *argv[]) {
     parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt});
     parser.process(app);
 
+    // Everything the QML scene binds to is created BEFORE the engine, so it is destroyed
+    // AFTER it: the scene must never outlive the objects it reads.
+    ccp::KeyboardController::BackendFactory factory;
+    if (parser.isSet(fakeOpt))
+        factory = [] { return std::make_unique<ccp::FakeBackend>(); };
+    else
+        factory = [] { return std::make_unique<ccp::HidrawBackend>(); };
+    ccp::KeyboardController controller(factory);
+    ccp::EffectCatalog catalog;
+    ccp::PreviewAnimator animator;
+    const int modeIndex = qBound(0, parser.value(modeOpt).toInt(), static_cast<int>(catalog.modes().size()) - 1);
+
     QQmlApplicationEngine engine;
 
     // The KDE style follows the Breeze theme and light/dark palette. Respect an
@@ -38,18 +50,8 @@ int main(int argc, char *argv[]) {
         QQuickStyle::setStyle(hasKde ? "org.kde.desktop" : "Fusion");
     }
 
-    ccp::KeyboardController::BackendFactory factory;
-    if (parser.isSet(fakeOpt))
-        factory = [] { return std::make_unique<ccp::FakeBackend>(); };
-    else
-        factory = [] { return std::make_unique<ccp::HidrawBackend>(); };
-    ccp::KeyboardController controller(factory);
-
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    ccp::EffectCatalog catalog;
-    ccp::PreviewAnimator animator;
-    const int modeIndex = qBound(0, parser.value(modeOpt).toInt(), static_cast<int>(catalog.modes().size()) - 1);
     engine.setInitialProperties({{"controller", QVariant::fromValue(&controller)},
                                  {"catalog", QVariant::fromValue(&catalog)},
                                  {"animator", QVariant::fromValue(&animator)},
