@@ -28,7 +28,7 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] M5.1 poll every 30 s: close+reopen the node to notice unplug/replug (no backend interface change, no spinner flicker)
 - [x] M6a packaging: Makefile wrapper, `make install/uninstall`, desktop entry, icon, udev rule, licence
 - [x] M7 backend: `applyEffect` + `applyFrame`, generalised encoder, per-key chunk encoder; golden tests from 20 vendor-tool packets (not hardware captures)
-- [ ] S1 spike: send each firmware mode to the real keyboard, owner judges (docs/spike-1.md)
+- [x] S1 spike: all 10 firmware modes verified on the 00c4 by eye (docs/spike-1.md); found and fixed the foreign-report bug
 - [ ] S2 spike: read-only index map; first per-key write on hardware
 - [ ] E1 effects UI; E2 per-key editor with whole-keyboard default + per-key toggle (docs/EFFECTS-PROPOSAL.md)
 

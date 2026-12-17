@@ -1,0 +1,43 @@
+# Spike S1: built-in firmware effects on a 046a:00c4
+
+Date: 2026-12-17. Each mode was sent through our own `HidrawBackend::applyEffect`
+(`Effect{mode, colour, speed, rainbow, brightness}`) and judged by the keyboard owner.
+All parameters below were medium speed (2) and high brightness (3).
+
+| Mode | Byte | Result | Uses colour | Rainbow flag |
+|---|---|---|---|---|
+| Wave | 0x00 | blue wave sweeping across the keys | yes | yes: moving rainbow, left to right, medium speed |
+| Spectrum | 0x01 | all keys cycle through colours **in sync** | ignored | n/a |
+| Breathing | 0x02 | whole keyboard fades bright and dark in one solid colour | yes | not tried |
+| Rolling | 0x0A | rainbow moving **down**; ignores the colour | ignored | n/a |
+| Curve | 0x0C | colour sweeps left to right, then right to left one row lower (snake) | yes | not tried |
+| Scan | 0x0F | colour moving diagonally, corner to corner | yes | not tried |
+| Radiation | 0x12 | **reactive.** Pressed key's **row only** lights, ripples outward along it, other keys dark, a dark wave follows behind the front | yes | not tried |
+| Ripples | 0x13 | **reactive.** Spreads from the pressed key over **all rows** to the keyboard edge, faster than Radiation, other keys dark, lit area **stays lit** until the effect times out | yes | not tried |
+| SingleKey | 0x15 | **reactive.** Only the pressed key lights, **slow fade-out**, others dark | yes | not tried |
+| Static | 0x03 | solid colour (verified earlier) | yes | n/a |
+
+## Answers to the original wishes
+- **Ripple that explodes from the pressed key, dark background:** built in. Use **Ripples** (whole board) or **Radiation** (row only, with a fading trail).
+- **Ripple over a solid background:** **not available** in any of the ten built-in modes. All reactive modes keep the other keys dark.
+  Without host rendering (rejected for flash wear) this stays out of scope.
+- **Moving gradient:** built in as Wave (one colour or rainbow), Rolling (rainbow, downward), Curve and Scan (one colour).
+  **Your own multi-colour moving gradient:** not available.
+- **WASD in another colour (game mode):** per-key Custom mode, spike S2.
+
+## Not verified yet
+- Whether speed has a visible effect in every mode that supports it (only medium was tried).
+- Whether brightness works the same in every mode.
+- Rainbow flag on modes other than Wave.
+- The six unofficial modes (radar, vortex, fire, stars, rain, wave-mid) were not tried.
+
+## Bug found by this spike
+The first run failed intermittently because the hidraw node also delivers report ids
+0x03 and 0x05; see the finding at the end of `spike-0.md`. Fixed in `fce960c`.
+
+## Implication for the UI (E1)
+Each mode has a capability set; the UI should show only the controls that apply:
+colour (Wave, Breathing, Curve, Scan, Radiation, Ripples, SingleKey, Static),
+rainbow toggle (Wave), speed (all animated modes, to be checked), brightness (all).
+Spectrum and Rolling have no colour control. Reactive modes should be labelled
+"reacts to key presses" in the UI.
