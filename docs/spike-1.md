@@ -41,3 +41,23 @@ colour (Wave, Breathing, Curve, Scan, Radiation, Ripples, SingleKey, Static),
 rainbow toggle (Wave), speed (all animated modes, to be checked), brightness (all).
 Spectrum and Rolling have no colour control. Reactive modes should be labelled
 "reacts to key presses" in the UI.
+
+## Can an effect use two colours? (research, no hardware test)
+Sources: Cherry's operating manual for the MX BOARD 2.0S (document 64410100-02) and the
+MX 3.1 manual, which lists the same built-in effects.
+- The keyboard itself selects an effect (FN+F12) and then **one colour, or "rainbow colours"**
+  (FN+Space). Nothing in the manuals or in any vendor packet we have seen offers a second colour.
+- The MX 3.1 manual lists exactly our ten modes plus "Customized": Wave, Spectrum, Breathing, Rolling,
+  Curve, Scan, Radiation, Ripples, Single Key, Static, Customized.
+- "Customized" is the per-key mode. Factory default: **W, A, S, D and the arrow keys red.**
+  Per-key colours are "retained as part of the current profile", i.e. stored in the keyboard.
+- Cherry's own Utility stores its settings directly in the keyboard too.
+- Effect speed is also adjustable on the keyboard (FN keys), consistent with the speed byte.
+Conclusion: effects are one colour or the firmware rainbow. A second colour is not offered by
+the vendor and is not expected to work. Not tested on hardware (it would mean writing into
+bytes that are always zero in vendor traffic).
+
+## Possible source for the key index map (spike S2)
+Cherry Utility 3.12 is available from cherry.de (42 680 KB, SHA-256
+2fa52325747ee96b560f8ba8c304fedc10d4ab75389258bfd8001168af4bb238). Its installer contains
+device layout XML. Plan: verify the checksum, extract only, never run it.
