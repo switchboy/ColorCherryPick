@@ -1,0 +1,28 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ccp {
+
+struct HidrawNode {
+    std::string devPath;      // e.g. /dev/hidraw2
+    std::uint16_t vendorId = 0;
+    std::uint16_t productId = 0;
+};
+
+struct DiscoveryPaths {
+    std::string sysClassHidraw = "/sys/class/hidraw";
+    std::string devRoot = "/dev";
+};
+
+constexpr std::uint16_t kCherryVendorId = 0x046a;
+constexpr std::uint16_t kCherryUsagePage = 0xFF1C;
+constexpr std::uint8_t kCherryReportId = 0x04;
+
+// Hidraw nodes of Cherry devices that expose the RGB control report
+// (usage page 0xFF1C, report id 0x04). Sorted by node name for determinism.
+std::vector<HidrawNode> findCherryControlNodes(const DiscoveryPaths &paths = {});
+
+} // namespace ccp

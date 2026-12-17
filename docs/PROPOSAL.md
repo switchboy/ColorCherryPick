@@ -23,7 +23,7 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] M1 skeleton: CMake, `core` lib with `Rgb`, Qt Test, empty themed window
 - [x] M2 protocol encoder (`core/Protocol.*`, golden tests from captured packets)
 - [x] M3 `KeyboardBackend` interface (blocking, `Status` results), `FakeBackend`, shared contract tests
-- [ ] M4 `HidrawBackend` (must pass `tests/BackendContract.h`, opt-in hardware test)
+- [x] M4 `HidrawBackend` + sysfs discovery + descriptor parser; contract passes on fake, socketpair device and real hardware (`CCP_HARDWARE_TESTS=1`)
 - [ ] M5 app wiring: worker thread + corner busy spinner, colour picker, brightness
 
 ## Superseded section below

@@ -1,0 +1,152 @@
+#include <QtTest>
+
+#include <atomic>
+#include <csignal>
+#include <memory>
+#include <mutex>
+#include <thread>
+
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "backend/HidrawBackend.h"
+#include "tests/BackendContract.h"
+
+using namespace ccp;
+
+namespace {
+
+enum class Mode { Echo, Silent, WrongEcho, HangUp, StaleThenEcho };
+
+// A simulated keyboard on one end of a SOCK_SEQPACKET pair (keeps message
+// boundaries like hidraw does).
+struct Device {
+    std::mutex mutex;
+    std::vector<proto::Report> received;
+};
+
+} // namespace
+
+class TstHidrawBackend : public QObject {
+    Q_OBJECT
+
+    std::atomic<Mode> m_mode{Mode::Echo};
+    std::shared_ptr<Device> m_device = std::make_shared<Device>();
+    std::vector<std::thread> m_threads;
+
+    HidrawBackend::Options options(int timeoutMs = 200) {
+        HidrawBackend::Options o;
+        o.timeoutMs = timeoutMs;
+        o.opener = [this](int &fd) {
+            int pair[2];
+            if (::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) != 0)
+                return Status::failure(ErrorCode::IoError, "socketpair");
+            const Mode mode = m_mode;
+            if (mode == Mode::StaleThenEcho) {
+                const proto::Report stale = proto::transactionEnd();
+                (void)::write(pair[1], stale.data(), stale.size());
+            }
+            const int deviceFd = pair[1];
+            auto device = m_device;
+            m_threads.emplace_back([deviceFd, mode, device] {
+                proto::Report r;
+                for (;;) {
+                    const ssize_t n = ::read(deviceFd, r.data(), r.size());
+                    if (n <= 0) break;
+                    { std::lock_guard<std::mutex> lock(device->mutex); device->received.push_back(r); }
+                    if (mode == Mode::HangUp) break;
+                    if (mode == Mode::Silent) continue;
+                    const proto::Report reply = mode == Mode::WrongEcho ? proto::setTrailer() : r;
+                    if (::write(deviceFd, reply.data(), reply.size()) < 0) break;
+                }
+                ::close(deviceFd);
+            });
+            fd = pair[0];
+            return Status::success();
+        };
+        return o;
+    }
+
+    contract::Factory factory() {
+        return [this] { return std::make_unique<HidrawBackend>(options()); };
+    }
+
+private slots:
+    void initTestCase() { std::signal(SIGPIPE, SIG_IGN); }
+    void init() { m_mode = Mode::Echo; m_device = std::make_shared<Device>(); }
+    void cleanup() {
+        for (auto &t : m_threads) t.join(); // backends are gone, so fds are closed
+        m_threads.clear();
+    }
+
+    // Shared contract.
+    void contract_startsClosed() { contract::startsClosed(factory()); }
+    void contract_applyBeforeOpen() { contract::applyBeforeOpenIsNotConnected(factory()); }
+    void contract_openThenApply() { contract::openThenApplySucceeds(factory()); }
+    void contract_openIdempotent() { contract::openIsIdempotent(factory()); }
+    void contract_closeIdempotent() { contract::closeIsIdempotentAndBlocksApply(factory()); }
+    void contract_reopen() { contract::canReopenAfterClose(factory()); }
+
+    // Wire behaviour.
+    void sendsExactlyTheVerifiedTransaction() {
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            QVERIFY(b.applyStatic({0, 255, 0}, proto::Brightness::Medium).ok());
+        }
+        cleanup();
+        const auto expected = proto::staticColorTransaction({0, 255, 0}, proto::Brightness::Medium);
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QCOMPARE(m_device->received.size(), expected.size());
+        for (std::size_t i = 0; i < expected.size(); ++i)
+            QVERIFY(m_device->received[i] == expected[i]);
+    }
+    void silentDeviceTimesOutAndCloses() {
+        m_mode = Mode::Silent;
+        HidrawBackend b(options(50));
+        QVERIFY(b.open().ok());
+        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        QCOMPARE(s.code(), ErrorCode::Timeout);
+        QVERIFY(!b.isOpen());
+    }
+    void wrongEchoIsProtocolError() {
+        m_mode = Mode::WrongEcho;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QVERIFY(b.isOpen());
+    }
+    void hangUpIsIoErrorAndCloses() {
+        m_mode = Mode::HangUp;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(!b.isOpen());
+    }
+    void staleInputIsDrainedBeforeSending() {
+        m_mode = Mode::StaleThenEcho;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        const Status s = b.applyStatic({0, 0, 255}, proto::Brightness::Full);
+        QVERIFY2(s.ok(), s.message().c_str());
+    }
+    void permissionDeniedPassesThrough() {
+        HidrawBackend::Options o;
+        o.opener = [](int &) {
+            return Status::failure(ErrorCode::PermissionDenied, "udev");
+        };
+        HidrawBackend b(o);
+        QCOMPARE(b.open().code(), ErrorCode::PermissionDenied);
+        QVERIFY(!b.isOpen());
+    }
+    void missingKeyboardReportsNotFoundOrPermission() {
+        // Default opener on a machine without the keyboard (or without access).
+        HidrawBackend b;
+        const Status s = b.open();
+        if (s.ok()) QSKIP("A real keyboard is attached and accessible");
+        QVERIFY(s.code() == ErrorCode::DeviceNotFound || s.code() == ErrorCode::PermissionDenied);
+    }
+};
+
+QTEST_APPLESS_MAIN(TstHidrawBackend)
+#include "tst_hidraw_backend.moc"

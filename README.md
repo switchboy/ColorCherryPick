@@ -23,3 +23,11 @@ and replug the keyboard.
 
 ## Licence
 MIT
+
+## Hardware tests
+`ctest` never touches your keyboard. To run the contract against the real device
+(changes its lighting, ends on `CCP_RESTORE_COLOR`, default `#00ff00`):
+
+```
+CCP_HARDWARE_TESTS=1 ctest --test-dir build -R hardware --output-on-failure
+```

@@ -58,11 +58,14 @@ Sequence for one change:
   do not replicate yet.
 
 ## Open questions
-- Is the state-query preamble required before a set, or just upstream habit?
-  Test in the hidraw backend milestone, with a fallback of replaying it.
+- ~~Is the state-query preamble required before a set?~~ **No.** Verified in M4
+  with our own HidrawBackend: the bare 4-packet set changed the lighting
+  (red full for 3 s, then green medium), confirmed visually.
 - Meaning of the second SetAnimation and of the `09 00 00 55 00` constants.
 - Mixed colours (e.g. 80c0ff) and gamma/white balance not yet tested.
 - Brightness range: CLI offers off/low/medium/high/full; confirm byte values.
+- Descriptor detail: the control node is the hidraw of interface 1 whose report
+  descriptor has report id 4 under usage page 0xFF1C (id 5 also exists there).
 - Does the keyboard persist the setting across power cycles, or must we reapply?
 - Behaviour when the device is unplugged mid transaction.
 
