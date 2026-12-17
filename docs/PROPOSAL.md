@@ -1,4 +1,4 @@
-# Cherry RGB for KDE: Proposal
+# ColorCherryPick: Proposal
 
 Status: DECIDED (rev 2). C++17 / Qt6, native HID backend, MIT, global colour first.
 CLI spike (milestone 0) comes first to confirm protocol compatibility.
@@ -13,6 +13,15 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - Licence: MIT (cherryrgb-rs is MIT, so porting packet layouts is compatible;
   do NOT copy OpenRGB code, it is GPL-2.0).
 - Root is never given to agents. One udev rule is installed by the user.
+
+- Name: ColorCherryPick. Tests: Qt Test. UI: plain QtQuick Controls, KDE
+  (Breeze, light and dark) style via `org.kde.desktop`, no Kirigami.
+- Layout: `core/` (no Qt), `backend/` (interface, fake, hidraw), `app/` (QML).
+
+## Progress
+- [x] M0 hardware spike (docs/spike-0.md)
+- [x] M1 skeleton: CMake, `core` lib with `Rgb`, Qt Test, empty themed window
+- [ ] M2 protocol encoder (pure functions, tests from captured packets)
 
 ## Superseded section below
 The stack comparison and milestones below were written before these decisions.
