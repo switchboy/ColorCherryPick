@@ -39,8 +39,9 @@ SetAnimation payload (offsets from start of report):
 13     rainbow flag
 14..16 R G B       (blue = 00 00 ff)
 ```
-Offsets 14..16 for RGB are inferred from the struct field order and the
-captured bytes; confirm against more colours before relying on them.
+RGB offsets 14..16 verified with red (`ff 00 00`), green (`00 ff 00`) and
+blue (`00 00 ff`); the user confirmed all three displayed correctly.
+Captured red report head: `04 69 01 06 09 00 00 55 00 03 01 02 00 00 ff 00 00`.
 
 Sequence for one change:
 1. TransactionStart
@@ -51,6 +52,7 @@ Sequence for one change:
 
 ## Open questions
 - Meaning of the second SetAnimation and of the `09 00 00 55 00` constants.
+- Mixed colours (e.g. 80c0ff) and gamma/white balance not yet tested.
 - Brightness range: CLI offers off/low/medium/high/full; confirm byte values.
 - Does the keyboard persist the setting across power cycles, or must we reapply?
 - Behaviour when the device is unplugged mid transaction.
