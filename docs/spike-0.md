@@ -82,3 +82,12 @@ static, custom) and the 7 all-zero SetCustomLED chunks. `tests/tst_protocol.cpp`
 checks our encoder reproduces every one. Per-key layout: command 0x0B, length at [4],
 byte offset u16 LE at [5..6], RGB triples from [8], 56 bytes per chunk, 126 key slots, 7 chunks.
 These prove the layout matches the vendor's; they do not prove the 00c4 accepts them.
+
+## Finding (S1): the hidraw node carries other report ids
+Seen on the real 00c4 while switching modes: reports with id 0x03 (3 bytes) and id 0x05
+(9 bytes) arrive on the same hidraw node between our packet and its echo. They are not
+ours (our channel is id 0x04). The first backend version treated any report as the echo
+and failed intermittently with "unexpected report" even though the keyboard applied the
+command, leaving the transaction half-open. Fix: skip reports whose id is not 0x04,
+wait for the echo until the timeout, never print foreign report contents (they may
+reflect keyboard activity), and best-effort send TransactionEnd after a mismatch on our own channel.

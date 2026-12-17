@@ -16,7 +16,7 @@ using namespace ccp;
 
 namespace {
 
-enum class Mode { Echo, Silent, WrongEcho, HangUp, StaleThenEcho };
+enum class Mode { Echo, Silent, WrongEcho, HangUp, StaleThenEcho, NoiseBeforeEcho };
 
 // A simulated keyboard on one end of a SOCK_SEQPACKET pair (keeps message
 // boundaries like hidraw does).
@@ -56,6 +56,13 @@ class TstHidrawBackend : public QObject {
                     { std::lock_guard<std::mutex> lock(device->mutex); device->received.push_back(r); }
                     if (mode == Mode::HangUp) break;
                     if (mode == Mode::Silent) continue;
+                    if (mode == Mode::NoiseBeforeEcho) {
+                        // Other report ids seen on the real node (3 and 9 bytes long).
+                        const unsigned char media[] = {0x03, 0x01, 0x04};
+                        const unsigned char status[] = {0x05, 0x00, 0x00, 0x27, 0x01, 0, 0, 0, 0};
+                        if (::write(deviceFd, media, sizeof(media)) < 0) break;
+                        if (::write(deviceFd, status, sizeof(status)) < 0) break;
+                    }
                     const proto::Report reply = mode == Mode::WrongEcho ? proto::setTrailer() : r;
                     if (::write(deviceFd, reply.data(), reply.size()) < 0) break;
                 }
@@ -177,6 +184,40 @@ private slots:
         QVERIFY(b.open().ok());
         const Status s = b.applyStatic({0, 0, 255}, proto::Brightness::Full);
         QVERIFY2(s.ok(), s.message().c_str());
+    }
+    void foreignReportsBetweenPacketAndEchoAreIgnored() {
+        m_mode = Mode::NoiseBeforeEcho;
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            const Status s = b.applyStatic({0, 255, 0}, proto::Brightness::Medium);
+            QVERIFY2(s.ok(), s.message().c_str());
+            QVERIFY(b.isOpen());
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QCOMPARE(m_device->received.size(), std::size_t(4)); // full transaction, nothing resent
+    }
+    void errorMessagesNeverContainForeignReportBytes() {
+        // A mismatching report on our own channel may be shown; foreign ones are skipped.
+        m_mode = Mode::WrongEcho;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        QCOMPARE(s.code(), ErrorCode::ProtocolError);
+        QVERIFY(s.message().find("sent") != std::string::npos);
+    }
+    void protocolErrorStillClosesTheTransaction() {
+        m_mode = Mode::WrongEcho;
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QVERIFY(!m_device->received.empty());
+        QVERIFY(m_device->received.back() == proto::transactionEnd()); // not left half-open
     }
     void permissionDeniedPassesThrough() {
         HidrawBackend::Options o;
