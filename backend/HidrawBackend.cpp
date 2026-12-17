@@ -105,15 +105,27 @@ Status HidrawBackend::exchange(const proto::Report &packet) {
     return Status::success();
 }
 
-Status HidrawBackend::applyStatic(Rgb color, proto::Brightness brightness) {
+Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
     if (!isOpen()) return Status::failure(ErrorCode::NotConnected, "Keyboard is not open");
 
     drainInput();
-    for (const proto::Report &packet : proto::staticColorTransaction(color, brightness)) {
-        Status s = exchange(packet);
+    for (std::size_t i = 0; i < count; ++i) {
+        Status s = exchange(first[i]);
         if (!s.ok()) return s;
     }
     return Status::success();
+}
+
+Status HidrawBackend::applyEffect(const proto::Effect &effect) {
+    if (effect.mode == proto::Mode::Custom)
+        return Status::failure(ErrorCode::InvalidArgument, "Mode::Custom needs applyFrame");
+    const auto reports = proto::effectTransaction(effect);
+    return sendAll(reports.data(), reports.size());
+}
+
+Status HidrawBackend::applyFrame(const proto::Frame &frame, proto::Brightness brightness) {
+    const auto reports = proto::customFrameTransaction(frame, brightness);
+    return sendAll(reports.data(), reports.size());
 }
 
 } // namespace ccp

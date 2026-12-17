@@ -22,6 +22,7 @@ enum class ErrorCode {
     IoError,          // write/read failed; the backend is closed afterwards
     Timeout,          // device did not answer in time; the backend is closed afterwards
     ProtocolError,    // device answered, but with an invalid or unexpected report
+    InvalidArgument,  // request cannot be sent (for example Mode::Custom via applyEffect)
 };
 
 class Status {
@@ -57,9 +58,23 @@ public:
 
     virtual bool isOpen() const = 0;
 
-    // Sets a static colour. Returns NotConnected if the backend is not open.
+    // Sets a firmware mode (static, wave, ripples, ...). Mode::Custom is rejected
+    // with InvalidArgument; use applyFrame. Returns NotConnected if not open.
     // On IoError or Timeout the backend closes itself, so isOpen() turns false.
-    virtual Status applyStatic(Rgb color, proto::Brightness brightness) = 0;
+    virtual Status applyEffect(const proto::Effect &effect) = 0;
+
+    // Sets one colour per key. WRITES KEYBOARD MEMORY: call once per user action,
+    // never at animation rate. Same error behaviour as applyEffect.
+    virtual Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) = 0;
+
+    // Convenience for the common case. Not virtual.
+    Status applyStatic(Rgb color, proto::Brightness brightness) {
+        proto::Effect effect;
+        effect.mode = proto::Mode::Static;
+        effect.color = color;
+        effect.brightness = brightness;
+        return applyEffect(effect);
+    }
 };
 
 } // namespace ccp

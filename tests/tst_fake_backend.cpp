@@ -17,6 +17,8 @@ private slots:
     void contract_openIdempotent() { contract::openIsIdempotent(make); }
     void contract_closeIdempotent() { contract::closeIsIdempotentAndBlocksApply(make); }
     void contract_reopen() { contract::canReopenAfterClose(make); }
+    void contract_writesBeforeOpen() { contract::writesBeforeOpenAreNotConnected(make); }
+    void contract_customRejected() { contract::customModeIsRejectedByApplyEffect(make); }
 
     // Fake specific behaviour.
     void recordsApplied() {
@@ -26,6 +28,45 @@ private slots:
         QCOMPARE(b.applied().size(), std::size_t(1));
         QCOMPARE(b.applied()[0].color, (Rgb{1, 2, 3}));
         QCOMPARE(b.applied()[0].brightness, proto::Brightness::High);
+    }
+    void recordsEffectFields() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        proto::Effect e;
+        e.mode = proto::Mode::Ripples;
+        e.color = {9, 8, 7};
+        e.speed = proto::Speed::Slow;
+        e.rainbow = true;
+        QVERIFY(b.applyEffect(e).ok());
+        QCOMPARE(b.applied().back().mode, proto::Mode::Ripples);
+        QCOMPARE(b.applied().back().speed, proto::Speed::Slow);
+        QVERIFY(b.applied().back().rainbow);
+    }
+    void recordsFrames() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        proto::Frame f{};
+        f[17] = {1, 2, 3};
+        QVERIFY(b.applyFrame(f, proto::Brightness::High).ok());
+        QCOMPARE(b.frames().size(), std::size_t(1));
+        QCOMPARE(b.frames()[0].frame[17], (Rgb{1, 2, 3}));
+        QCOMPARE(b.frames()[0].brightness, proto::Brightness::High);
+        QVERIFY(b.applied().empty()); // frames and effects are tracked separately
+    }
+    void customEffectIsInvalidArgument() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        proto::Effect e;
+        e.mode = proto::Mode::Custom;
+        QCOMPARE(b.applyEffect(e).code(), ErrorCode::InvalidArgument);
+        QVERIFY(b.applied().empty());
+    }
+    void frameFailureInjectionAlsoWorks() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.failNextApply(ErrorCode::IoError);
+        QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(!b.isOpen());
     }
     void missingDeviceFailsOpen() {
         FakeBackend b;

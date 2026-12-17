@@ -86,6 +86,8 @@ private slots:
     void contract_openIdempotent() { contract::openIsIdempotent(factory()); }
     void contract_closeIdempotent() { contract::closeIsIdempotentAndBlocksApply(factory()); }
     void contract_reopen() { contract::canReopenAfterClose(factory()); }
+    void contract_writesBeforeOpen() { contract::writesBeforeOpenAreNotConnected(factory()); }
+    void contract_customRejected() { contract::customModeIsRejectedByApplyEffect(factory()); }
 
     // Wire behaviour.
     void sendsExactlyTheVerifiedTransaction() {
@@ -100,6 +102,52 @@ private slots:
         QCOMPARE(m_device->received.size(), expected.size());
         for (std::size_t i = 0; i < expected.size(); ++i)
             QVERIFY(m_device->received[i] == expected[i]);
+    }
+    void sendsExactlyTheEffectTransaction() {
+        proto::Effect e;
+        e.mode = proto::Mode::Ripples;
+        e.color = {126, 0, 244};
+        e.speed = proto::Speed::Fast;
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            QVERIFY(b.applyEffect(e).ok());
+        }
+        cleanup();
+        const auto expected = proto::effectTransaction(e);
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QCOMPARE(m_device->received.size(), expected.size());
+        for (std::size_t i = 0; i < expected.size(); ++i)
+            QVERIFY(m_device->received[i] == expected[i]);
+    }
+    void sendsExactlyTheFrameTransaction() {
+        proto::Frame f{};
+        f[0] = {255, 0, 0};
+        f[125] = {0, 0, 255};
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            const Status s = b.applyFrame(f, proto::Brightness::Full);
+            QVERIFY2(s.ok(), s.message().c_str());
+        }
+        cleanup();
+        const auto expected = proto::customFrameTransaction(f, proto::Brightness::Full);
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QCOMPARE(m_device->received.size(), expected.size());
+        for (std::size_t i = 0; i < expected.size(); ++i)
+            QVERIFY(m_device->received[i] == expected[i]);
+    }
+    void customEffectSendsNothing() {
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            proto::Effect e;
+            e.mode = proto::Mode::Custom;
+            QCOMPARE(b.applyEffect(e).code(), ErrorCode::InvalidArgument);
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QVERIFY(m_device->received.empty());
     }
     void silentDeviceTimesOutAndCloses() {
         m_mode = Mode::Silent;

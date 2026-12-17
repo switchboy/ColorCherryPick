@@ -10,7 +10,10 @@
   The "never touch firmware or bootloader" safety rule stays.
 - Per-key custom colours are still in: one write per user Apply (what the vendor tool does), never per frame.
 - "Ripple over a solid background" is only possible if a firmware mode does it. S1 checks.
-- Still open: extending `KeyboardBackend` with `applyEffect` and `applyFrame` (decision 2 below).
+- **Approved:** `KeyboardBackend` now has `applyEffect(Effect)` and `applyFrame(Frame, Brightness)`.
+  `applyStatic` stays as a non-virtual convenience. Done in commit "extend backend with effects and frames".
+- **UI requirement:** the default is whole-keyboard change (one colour/mode for all keys);
+  a toggle switches to per-key editing (E2). Whole-keyboard stays the simple path.
 
 Remaining plan: S1 (firmware modes) -> S2 (index map, read-only) -> E1 (firmware effects UI)
 -> E2 (per-key editor, game mode, static multi-colour gradients) -> E5 optional.

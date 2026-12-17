@@ -63,4 +63,22 @@ inline void canReopenAfterClose(const Factory &make) {
     QVERIFY(b->applyStatic(kGreen, kBright).ok());
 }
 
+inline void writesBeforeOpenAreNotConnected(const Factory &make) {
+    auto b = make();
+    proto::Effect e;
+    e.mode = proto::Mode::Wave;
+    QCOMPARE(b->applyEffect(e).code(), ErrorCode::NotConnected);
+    QCOMPARE(b->applyFrame(proto::Frame{}, kBright).code(), ErrorCode::NotConnected);
+}
+
+// Sends nothing, so it is safe on real hardware.
+inline void customModeIsRejectedByApplyEffect(const Factory &make) {
+    auto b = make();
+    QVERIFY(b->open().ok());
+    proto::Effect e;
+    e.mode = proto::Mode::Custom;
+    QCOMPARE(b->applyEffect(e).code(), ErrorCode::InvalidArgument);
+    QVERIFY(b->isOpen()); // a bad request must not drop the connection
+}
+
 } // namespace ccp::contract

@@ -26,10 +26,12 @@ public:
     Status open() override;
     void close() override;
     bool isOpen() const override { return m_fd >= 0; }
-    Status applyStatic(Rgb color, proto::Brightness brightness) override;
+    Status applyEffect(const proto::Effect &effect) override;
+    Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) override;
 
 private:
     Status exchange(const proto::Report &packet);
+    Status sendAll(const proto::Report *first, std::size_t count);
     void drainInput();
 
     Options m_options;

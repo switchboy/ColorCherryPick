@@ -11,26 +11,30 @@ namespace ccp {
 // In-memory backend for tests and for running the app without hardware.
 class FakeBackend : public KeyboardBackend {
 public:
-    struct Applied {
-        Rgb color;
+    struct AppliedFrame {
+        proto::Frame frame;
         proto::Brightness brightness;
     };
 
     Status open() override;
     void close() override;
     bool isOpen() const override { return m_open; }
-    Status applyStatic(Rgb color, proto::Brightness brightness) override;
+    Status applyEffect(const proto::Effect &effect) override;
+    Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) override;
 
     // Test controls.
     void setDevicePresent(bool present) { m_present = present; }
     void failNextApply(ErrorCode code) { m_nextApplyFailure = code; }
-    const std::vector<Applied> &applied() const { return m_applied; }
+    const std::vector<proto::Effect> &applied() const { return m_applied; }
+    const std::vector<AppliedFrame> &frames() const { return m_frames; }
 
 private:
     bool m_open = false;
     std::atomic<bool> m_present{true}; // tests flip it from another thread
     std::optional<ErrorCode> m_nextApplyFailure;
-    std::vector<Applied> m_applied;
+    Status checkWritable();
+    std::vector<proto::Effect> m_applied;
+    std::vector<AppliedFrame> m_frames;
 };
 
 } // namespace ccp

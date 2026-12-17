@@ -74,3 +74,11 @@ A zero-dependency native backend over `hidraw` is feasible: open the correct
 node (match vendor `046a`, interface 1, usage page `0xFF1C`), write 64-byte
 reports, read the echo. Enumerate via sysfs/udev or the HID report descriptor
 instead of hardcoding `hidrawN`.
+
+## Vendor-tool packet vectors (not hardware captures)
+cherryrgb-rs unit tests contain 20 SetAnimation packets from the Cherry vendor tool
+(wave, spectrum, breathing, rolling, curve, scan, radiation, ripples, single key,
+static, custom) and the 7 all-zero SetCustomLED chunks. `tests/tst_protocol.cpp`
+checks our encoder reproduces every one. Per-key layout: command 0x0B, length at [4],
+byte offset u16 LE at [5..6], RGB triples from [8], 56 bytes per chunk, 126 key slots, 7 chunks.
+These prove the layout matches the vendor's; they do not prove the 00c4 accepts them.

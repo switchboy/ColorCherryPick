@@ -26,6 +26,8 @@ private slots:
     void contract_openIdempotent() { contract::openIsIdempotent(make); }
     void contract_closeIdempotent() { contract::closeIsIdempotentAndBlocksApply(make); }
     void contract_reopen() { contract::canReopenAfterClose(make); }
+    void contract_writesBeforeOpen() { contract::writesBeforeOpenAreNotConnected(make); }
+    void contract_customRejected() { contract::customModeIsRejectedByApplyEffect(make); }
 
     void allBrightnessLevelsAccepted() {
         HidrawBackend b;

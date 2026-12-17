@@ -12,7 +12,8 @@ Status FakeBackend::open() {
 
 void FakeBackend::close() { m_open = false; }
 
-Status FakeBackend::applyStatic(Rgb color, proto::Brightness brightness) {
+// Shared by both write paths: not-open check plus one-shot failure injection.
+Status FakeBackend::checkWritable() {
     if (!m_open) return Status::failure(ErrorCode::NotConnected, "fake: not open");
 
     if (m_nextApplyFailure) {
@@ -21,8 +22,20 @@ Status FakeBackend::applyStatic(Rgb color, proto::Brightness brightness) {
         if (code == ErrorCode::IoError || code == ErrorCode::Timeout) m_open = false;
         return Status::failure(code, "fake: injected failure");
     }
+    return Status::success();
+}
 
-    m_applied.push_back({color, brightness});
+Status FakeBackend::applyEffect(const proto::Effect &effect) {
+    if (effect.mode == proto::Mode::Custom)
+        return Status::failure(ErrorCode::InvalidArgument, "fake: Custom needs applyFrame");
+    if (Status s = checkWritable(); !s.ok()) return s;
+    m_applied.push_back(effect);
+    return Status::success();
+}
+
+Status FakeBackend::applyFrame(const proto::Frame &frame, proto::Brightness brightness) {
+    if (Status s = checkWritable(); !s.ok()) return s;
+    m_frames.push_back({frame, brightness});
     return Status::success();
 }
 
