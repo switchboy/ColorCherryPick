@@ -1,0 +1,62 @@
+# Spike 0: does cherryrgb-rs work on a 046a:00c4?
+
+Result: **YES** for static colour + brightness. Verified on 2026-12-17.
+
+- Device: CHERRY MX BOARD 2.0S FL RGB, `046a:00c4`
+- Tool: cherryrgb_cli 0.2.10 (upstream commit 495a52c), built with cargo, no root.
+- Command: `cherryrgb_cli -p 0x00c4 -b low animation static medium 0000ff`
+- Observed: keyboard turned blue at low brightness; typing normal; no ghost
+  keys or lag noticed; every packet echoed back by the device with a valid checksum.
+
+## Access (udev)
+- Needed `uaccess` ACLs on the hidraw nodes; see `packaging/udev/70-cherry-rgb.rules`.
+- **Lesson:** the rule file must sort before `73-seat-late.rules`. At `99-` the tag
+  is set but the ACL is never applied. Also needs a real replug to take effect.
+- No kernel driver detach and no libusb were needed.
+
+## Transport
+- `/dev/hidraw` node of **interface 1**, vendor usage page **0xFF1C**
+  (this keyboard exposes two hidraw nodes; the other is the normal keyboard).
+- 64-byte reports, report ID `0x04`. Same layout for OUT and the echoed IN report.
+
+## Packet layout (derived from debug log, not yet from a spec)
+```
+byte 0      report id = 0x04
+byte 1..2   checksum, u16 little endian
+byte 3      command
+byte 4..    payload, zero padded to 64 bytes
+checksum    = sum of bytes 3..63 (verified for all 4 packets in the log)
+```
+Commands seen: `01` TransactionStart, `06` SetAnimation, `02` TransactionEnd.
+
+SetAnimation payload (offsets from start of report):
+```
+4..8   09 00 00 55 00   unknown, constant in this capture
+9      mode        (Static = 0x03)
+10     brightness  (Low = 0x01)
+11     speed       (Medium = 0x02)
+12     pad
+13     rainbow flag
+14..16 R G B       (blue = 00 00 ff)
+```
+Offsets 14..16 for RGB are inferred from the struct field order and the
+captured bytes; confirm against more colours before relying on them.
+
+Sequence for one change:
+1. TransactionStart
+2. SetAnimation (the requested effect)
+3. SetAnimation `01 18 00 55 01 ...` (mode Wave, brightness Off, colour 0).
+   Purpose unknown. Replay it exactly until we understand it.
+4. TransactionEnd
+
+## Open questions
+- Meaning of the second SetAnimation and of the `09 00 00 55 00` constants.
+- Brightness range: CLI offers off/low/medium/high/full; confirm byte values.
+- Does the keyboard persist the setting across power cycles, or must we reapply?
+- Behaviour when the device is unplugged mid transaction.
+
+## Conclusion for the architecture
+A zero-dependency native backend over `hidraw` is feasible: open the correct
+node (match vendor `046a`, interface 1, usage page `0xFF1C`), write 64-byte
+reports, read the echo. Enumerate via sysfs/udev or the HID report descriptor
+instead of hardcoding `hidrawN`.

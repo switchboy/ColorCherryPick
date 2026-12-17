@@ -1,0 +1,4 @@
+# Must sort BEFORE 73-seat-late.rules (which applies the ACL), hence the 70- prefix.
+# Cherry keyboards: grant the logged-in seat user access (no world-writable mode).
+SUBSYSTEM=="usb", ATTR{idVendor}=="046a", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046a", TAG+="uaccess"
