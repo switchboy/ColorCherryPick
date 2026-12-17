@@ -32,3 +32,16 @@ if(TARGET ccp_appcore)
   set_tests_properties(tst_keyboard_controller tst_preview_animator PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
+
+# Guards the udev rule's scope (code review): one model, one interface, hidraw only, no raw USB.
+set(CCP_UDEV_RULE ${PROJECT_SOURCE_DIR}/packaging/udev/70-cherry-rgb.rules)
+add_test(NAME udev_rule_scope COMMAND sh -c "\
+  rule=\"${CCP_UDEV_RULE}\"; \
+  ! grep -v '^ *#' \"$rule\" | grep -q 'SUBSYSTEM==\"usb\"' || { echo 'rule grants raw USB access'; exit 1; }; \
+  grep -v '^ *#' \"$rule\" | grep -q 'ENV{ID_MODEL_ID}==\"00c4\"' || { echo 'rule is not limited to model 00c4'; exit 1; }; \
+  grep -v '^ *#' \"$rule\" | grep -q 'ENV{ID_USB_INTERFACE_NUM}==\"01\"' || { echo 'rule is not limited to interface 1'; exit 1; }; \
+  ! grep -v '^ *#' \"$rule\" | grep -q 'ATTRS{' || { echo 'ATTRS keys must match one parent, use ENV{ID_*} instead'; exit 1; }")
+find_program(CCP_UDEVADM udevadm)
+if(CCP_UDEVADM)
+  add_test(NAME udev_rule_syntax COMMAND ${CCP_UDEVADM} verify ${CCP_UDEV_RULE})
+endif()

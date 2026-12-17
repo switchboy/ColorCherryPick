@@ -136,3 +136,7 @@ This keeps early milestones low-risk and shippable.
 3. Scope for v1: effects and global colour only, or per-key colours as well?
 4. Name and licence (MIT matches upstream; GPL-2.0 if we port from OpenRGB).
 5. OK to run Milestone 0, which needs `sudo` for the udev rule and an AUR install?
+
+## Code review round 1 (2026-12-18)
+Reviewers: Sonnet 5.5, DeepSeek V4.1 Flash, Qwen (local). Fable 5.2 was unavailable (needs usage credits).
+See docs/reviews/ for findings, verdicts and what changed.

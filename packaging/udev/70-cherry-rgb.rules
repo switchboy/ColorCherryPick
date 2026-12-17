@@ -1,4 +1,17 @@
-# Must sort BEFORE 73-seat-late.rules (which applies the ACL), hence the 70- prefix.
-# Cherry keyboards: grant the logged-in seat user access (no world-writable mode).
-SUBSYSTEM=="usb", ATTR{idVendor}=="046a", TAG+="uaccess"
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046a", TAG+="uaccess"
+# ColorCherryPick: let the logged-in user (uaccess) talk to the keyboard's lighting interface.
+#
+# Scope, deliberately narrow:
+#   - one model:      CHERRY MX BOARD 2.0S (046a:00c4). Add a line per model once it is verified.
+#   - one interface:  interface 1, the vendor control interface. Interface 0 (the boot keyboard
+#                     node, the keystrokes) and raw USB access are NOT opened up.
+#   - hidraw only.
+# Note: interface 1 also carries some keyboard related reports (media keys and similar). The app
+# ignores everything that is not on its own channel (report id 0x04), but any program of your
+# session can read what this rule makes readable.
+#
+# The ENV{ID_*} values are set by systemd's 60-persistent-hidraw.rules. Do not replace them with
+# ATTRS{idVendor}/ATTRS{bInterfaceNumber}: udev requires all ATTRS keys in one rule to match the
+# same parent device, and these two live on different parents, so such a rule never matches.
+#
+# The file must sort BEFORE 73-seat-late.rules, which turns the uaccess tag into an ACL.
+SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="046a", ENV{ID_MODEL_ID}=="00c4", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
