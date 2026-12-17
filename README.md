@@ -18,9 +18,20 @@ ctest --test-dir build --output-on-failure
 ./build/app/colorcherrypick --fake-backend   # no hardware, UI only
 ```
 
+## Install
+```
+make                      # configure + build (Release)
+make test
+sudo make install         # PREFIX=/usr/local by default; PREFIX=/usr for a system install
+sudo make uninstall
+make install DESTDIR=/tmp/stage PREFIX=/usr   # staged install for packaging
+```
+This installs the binary, desktop entry, icon, licence and the udev rule.
+
 ## Keyboard access
-Install `packaging/udev/70-cherry-rgb.rules` into `/etc/udev/rules.d/`, reload udev
-and replug the keyboard.
+`make install` installs the udev rule (`<prefix>/lib/udev/rules.d/70-cherry-rgb.rules`).
+Afterwards run `sudo udevadm control --reload` and replug the keyboard once.
+When running from the build tree, copy the rule to `/etc/udev/rules.d/` yourself.
 
 ## Licence
 MIT

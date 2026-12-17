@@ -25,3 +25,15 @@ if(CCP_BUILD_TESTS)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
     TIMEOUT 30)
 endif()
+
+include(GNUInstallDirs)
+install(TARGETS colorcherrypick RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/colorcherrypick.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/colorcherrypick.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+# udev scans <prefix>/lib/udev/rules.d for /usr and /usr/local alike.
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/udev/70-cherry-rgb.rules
+        DESTINATION lib/udev/rules.d)
+install(FILES ${PROJECT_SOURCE_DIR}/LICENSE
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/colorcherrypick)

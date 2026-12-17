@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ColorCherryPick
+GenericName=Keyboard RGB Settings
+Comment=Configure the RGB lighting of Cherry keyboards
+Exec=colorcherrypick
+Icon=colorcherrypick
+Terminal=false
+Categories=Settings;HardwareSettings;Qt;
+Keywords=keyboard;rgb;cherry;lighting;led;
+StartupNotify=true

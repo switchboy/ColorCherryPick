@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff3b6b"/>
+      <stop offset="0.5" stop-color="#ffb02e"/>
+      <stop offset="1" stop-color="#2ee6a6"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2e35"/>
+      <stop offset="1" stop-color="#16181c"/>
+    </linearGradient>
+    <radialGradient id="cherry" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#ff6b7d"/>
+      <stop offset="1" stop-color="#c4122f"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="22" fill="url(#rim)"/>
+  <rect x="14" y="14" width="100" height="100" rx="17" fill="url(#cap)"/>
+  <path d="M46 88 C48 64 58 48 74 30 M82 90 C82 66 80 48 74 30" fill="none"
+        stroke="#4ade80" stroke-width="5" stroke-linecap="round"/>
+  <path d="M74 30 C86 24 98 28 102 38 C90 42 80 40 74 30 Z" fill="#4ade80"/>
+  <circle cx="42" cy="92" r="17" fill="url(#cherry)"/>
+  <circle cx="84" cy="94" r="17" fill="url(#cherry)"/>
+</svg>

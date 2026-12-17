@@ -26,7 +26,8 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] M4 `HidrawBackend` + sysfs discovery + descriptor parser; contract passes on fake, socketpair device and real hardware (`CCP_HARDWARE_TESTS=1`)
 - [x] M5 app: `KeyboardController` (worker thread, newest-request-wins), colour picker, brightness steps, keyboard preview, corner spinner, disconnect banner. Sends only on Apply.
 - [x] M5.1 poll every 30 s: close+reopen the node to notice unplug/replug (no backend interface change, no spinner flicker)
-- [ ] M6 polish and packaging (desktop file, icon, install rules); later: profiles, effects
+- [x] M6a packaging: Makefile wrapper, `make install/uninstall`, desktop entry, icon, udev rule, licence
+- [ ] effects: see docs/EFFECTS-PROPOSAL.md (needs decisions)
 
 ## Superseded section below
 The stack comparison and milestones below were written before these decisions.
