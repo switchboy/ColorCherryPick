@@ -161,6 +161,78 @@ private slots:
         QVERIFY(!c.errorText().isEmpty());
         QVERIFY(m_fake.load()->applied().empty());
     }
+    // --- error visibility (code review) ---------------------------------------------
+    void protocolErrorKeepsConnectedButIsReported() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QVERIFY(!c.problem());
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.connected()); // the node is still open...
+        QVERIFY(!c.errorText().isEmpty());
+        QVERIFY(c.problem());   // ...but the user must be told it did not work
+    }
+    void anApplyErrorSurvivesBackgroundPolls() {
+        KeyboardController c(factory(), 20);
+        QTRY_VERIFY(c.connected());
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        QTest::qWait(250); // a dozen polls, all of them successful
+        QVERIFY(c.connected());
+        QVERIFY(!c.errorText().isEmpty());
+        QVERIFY(c.problem());
+    }
+    void theNextSuccessfulApplyClearsTheError() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.problem());
+        c.apply(Qt::green, 2);
+        QTRY_VERIFY(!c.problem());
+        QVERIFY(c.errorText().isEmpty());
+    }
+    void unknownModeErrorStaysUntilTheNextApply() {
+        KeyboardController c(factory(), 20);
+        QTRY_VERIFY(c.connected());
+        c.applyEffect(0x7f, Qt::red, false, 2, 2);
+        QVERIFY(c.problem());
+        QTest::qWait(150);
+        QVERIFY(c.problem());
+        c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2);
+        QTRY_VERIFY(!c.problem());
+    }
+    void aConnectionProblemStillClearsItselfWhenTheKeyboardReturns() {
+        m_present = false;
+        KeyboardController c(factory(), 20);
+        QTRY_VERIFY(m_fake.load() != nullptr); // the worker has created its backend
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.problem());
+        QVERIFY(!c.connected());
+        m_fake.load()->setDevicePresent(true);
+        QTRY_VERIFY(!c.problem());
+    }
+    void problemChangesAreAnnounced() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QSignalSpy spy(&c, &KeyboardController::problemChanged);
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.problem());
+        QCOMPARE(spy.count(), 1);
+    }
+    void aFactoryThatReturnsNothingDoesNotCrash() {
+        KeyboardController c([]() -> std::unique_ptr<KeyboardBackend> { return nullptr; }, 20);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.problem());
+        QVERIFY(!c.connected());
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(!c.errorText().isEmpty());
+        QTest::qWait(100); // polls must not crash either
+    }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());

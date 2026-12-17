@@ -43,7 +43,7 @@ ApplicationWindow {
         // Disconnected / permission banner
         Frame {
             Layout.fillWidth: true
-            visible: !root.controller.connected && !root.controller.busy
+            visible: root.controller.problem && !root.controller.busy
             background: Rectangle {
                 radius: 6
                 color: Qt.alpha("#e67e22", 0.18)
@@ -58,6 +58,7 @@ ApplicationWindow {
                           ? root.controller.errorText : qsTr("Keyboard not connected")
                 }
                 Button {
+                    visible: !root.controller.connected
                     text: qsTr("Reconnect")
                     onClicked: root.controller.reconnect()
                 }

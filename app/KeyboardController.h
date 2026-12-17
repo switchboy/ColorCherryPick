@@ -26,6 +26,8 @@ class KeyboardController : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
+    // True when the user should see a message: not connected, or the last action failed.
+    Q_PROPERTY(bool problem READ problem NOTIFY problemChanged)
 
 public:
     using BackendFactory = std::function<std::unique_ptr<KeyboardBackend>()>;
@@ -39,6 +41,7 @@ public:
     bool busy() const { return m_busy; }
     bool connected() const { return m_connected; }
     QString errorText() const { return m_errorText; }
+    bool problem() const { return !m_connected || !m_errorText.isEmpty(); }
 
     // Static colour; brightness 0 (off) .. 4 (full). Opens the device first if needed.
     // If a request is already running, the newest one waits and replaces any older waiting one.
@@ -54,6 +57,7 @@ signals:
     void busyChanged();
     void connectedChanged();
     void errorTextChanged();
+    void problemChanged();
 
     // Internal, to the worker thread.
     void requestConnect();
@@ -72,7 +76,10 @@ private:
 
     void submit(const proto::Effect &effect);
     void setBusy(bool busy);
-    void updateConnection(bool connected, const QString &error);
+    // `sticky` errors (the last action failed while the keyboard stayed connected) are not
+    // cleared by a successful background probe, only by the next action.
+    void updateConnection(bool connected, const QString &error, bool sticky);
+    void setError(const QString &error, bool sticky);
     void dispatch(const Pending &p);
 
     QThread m_thread;
@@ -80,6 +87,8 @@ private:
     BackendWorker *m_worker = nullptr;
     bool m_busy = false;
     bool m_connected = false;
+    bool m_errorSticky = false;
+    bool m_lastProblem = true;
     QString m_errorText;
     std::optional<Pending> m_pending;
 };

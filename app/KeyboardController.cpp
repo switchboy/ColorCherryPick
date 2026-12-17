@@ -17,11 +17,13 @@ public slots:
     void init() { m_backend = m_factory(); }
 
     void connectDevice() {
+        if (!m_backend) return fail();
         const Status s = m_backend->open();
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
     void applyEffect(const ccp::proto::Effect &effect) {
+        if (!m_backend) return fail();
         Status s = m_backend->open();
         if (s.ok()) s = m_backend->applyEffect(effect);
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
@@ -30,6 +32,10 @@ public slots:
     // Re-opens the device node. Sends nothing to the keyboard; a failed open
     // means it is gone, a successful one means it is (back) there.
     void probeDevice() {
+        if (!m_backend) {
+            emit probed(false, kNoBackend);
+            return;
+        }
         m_backend->close();
         const Status s = m_backend->open();
         emit probed(m_backend->isOpen(), QString::fromStdString(s.message()));
@@ -42,6 +48,9 @@ signals:
     void probed(bool connected, const QString &message);
 
 private:
+    static inline const QString kNoBackend = QStringLiteral("No keyboard backend available");
+    void fail() { emit finished(false, false, kNoBackend); }
+
     KeyboardController::BackendFactory m_factory;
     std::unique_ptr<KeyboardBackend> m_backend;
 };
@@ -115,9 +124,10 @@ void KeyboardController::applyEffect(int mode, const QColor &color, bool rainbow
                                      int brightness) {
     const auto m = static_cast<proto::Mode>(mode);
     if (!modeInfo(m)) {
-        if (m_errorText != "Unknown effect mode") {
-            m_errorText = "Unknown effect mode";
-            emit errorTextChanged();
+        setError("Unknown effect mode", true);
+        if (problem() != m_lastProblem) {
+            m_lastProblem = problem();
+            emit problemChanged();
         }
         return;
     }
@@ -135,14 +145,23 @@ void KeyboardController::dispatch(const Pending &p) {
     emit requestApply(p.effect);
 }
 
-void KeyboardController::updateConnection(bool connected, const QString &error) {
+void KeyboardController::setError(const QString &error, bool sticky) {
+    m_errorSticky = sticky && !error.isEmpty();
+    if (m_errorText != error) {
+        m_errorText = error;
+        emit errorTextChanged();
+    }
+}
+
+void KeyboardController::updateConnection(bool connected, const QString &error, bool sticky) {
     if (m_connected != connected) {
         m_connected = connected;
         emit connectedChanged();
     }
-    if (m_errorText != error) {
-        m_errorText = error;
-        emit errorTextChanged();
+    setError(error, sticky);
+    if (problem() != m_lastProblem) {
+        m_lastProblem = problem();
+        emit problemChanged();
     }
 }
 
@@ -153,11 +172,14 @@ void KeyboardController::pollTick() {
 }
 
 void KeyboardController::onProbed(bool connected, const QString &message) {
-    updateConnection(connected, connected ? QString() : message);
+    // A working keyboard clears connection problems, but not the report of an action that
+    // failed while the keyboard stayed connected: that stays until the next action.
+    if (connected && m_errorSticky) return;
+    updateConnection(connected, connected ? QString() : message, false);
 }
 
 void KeyboardController::onFinished(bool ok, bool connected, const QString &message) {
-    updateConnection(connected, ok ? QString() : message);
+    updateConnection(connected, ok ? QString() : message, !ok && connected);
 
     if (m_pending) {
         const Pending p = *m_pending;
