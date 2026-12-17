@@ -25,17 +25,27 @@ build: configure
 test: build
 	ctest --test-dir $(BUILD_DIR) --output-on-failure
 
-install: build
+# Installing never builds: `sudo make install` would otherwise compile as root and leave
+# root-owned files in the build tree. Run `make` first, then `sudo make install`.
+# The destination is recorded so `make uninstall` removes from the same place.
+install:
+	@test -f $(BUILD_DIR)/CMakeCache.txt || { echo "Nothing built yet. Run 'make' first, then 'sudo make install'."; exit 1; }
 	cmake --install $(BUILD_DIR) --prefix $(PREFIX)
+	@printf '%s\n' '$(DESTDIR)' > $(BUILD_DIR)/install_destdir.txt
 	@echo
 	@echo "Installed. To give your user access to the keyboard, reload udev and replug it:"
 	@echo "  sudo udevadm control --reload   (then unplug and replug the keyboard)"
 
-# Removes the files recorded by the most recent `make install` (the manifest is
-# overwritten by every install). Honours DESTDIR, which the manifest does not store.
+# Removes the files of the most recent `make install` (the manifest is overwritten by every
+# install), from the DESTDIR that install used. Passing a different DESTDIR is refused: the
+# manifest lists plain paths, so guessing wrong could delete files of a real installation.
 uninstall:
-	@test -f $(BUILD_DIR)/install_manifest.txt || { echo "No install manifest; nothing to uninstall"; exit 1; }
-	sed 's|^|$(DESTDIR)|' $(BUILD_DIR)/install_manifest.txt | xargs -d '\n' rm -fv
+	@test -f $(BUILD_DIR)/install_manifest.txt -a -f $(BUILD_DIR)/install_destdir.txt || { echo "No record of an install in $(BUILD_DIR); nothing to uninstall"; exit 1; }
+	@dest="$$(cat $(BUILD_DIR)/install_destdir.txt)"; \
+	if [ -n "$(DESTDIR)" ] && [ "$(DESTDIR)" != "$$dest" ]; then \
+		echo "The last install used DESTDIR='$$dest', not '$(DESTDIR)'. Refusing."; exit 1; fi; \
+	echo "Removing from '$${dest:-/}':"; \
+	while IFS= read -r f || [ -n "$$f" ]; do rm -fv -- "$$dest$$f"; done < $(BUILD_DIR)/install_manifest.txt
 
 clean:
 	rm -rf $(BUILD_DIR)

@@ -26,6 +26,10 @@ sudo make install         # PREFIX=/usr/local by default; PREFIX=/usr for a syst
 sudo make uninstall
 make install DESTDIR=/tmp/stage PREFIX=/usr   # staged install for packaging
 ```
+`make install` does not build (so `sudo` never compiles anything): run `make` first.
+It records where it installed, and `make uninstall` removes from that same place; a different
+`DESTDIR` is refused.
+
 This installs the binary, desktop entry, icon, licence and the udev rule.
 
 ## Keyboard access
