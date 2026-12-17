@@ -21,7 +21,8 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 ## Progress
 - [x] M0 hardware spike (docs/spike-0.md)
 - [x] M1 skeleton: CMake, `core` lib with `Rgb`, Qt Test, empty themed window
-- [ ] M2 protocol encoder (pure functions, tests from captured packets)
+- [x] M2 protocol encoder (`core/Protocol.*`, golden tests from captured packets)
+- [ ] M3 `KeyboardBackend` interface + FakeBackend + contract tests
 
 ## Superseded section below
 The stack comparison and milestones below were written before these decisions.

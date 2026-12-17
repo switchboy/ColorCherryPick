@@ -50,7 +50,16 @@ Sequence for one change:
    Purpose unknown. Replay it exactly until we understand it.
 4. TransactionEnd
 
+## Verified later (milestone 2 captures)
+- Brightness byte (offset 10): off 0, low 1, medium 2, high 3, full 4.
+- Speed byte (offset 11): very_fast 0, medium 2, slow 3 (ignored by static mode).
+- The set transaction is the LAST four packets only. The CLI first sends a
+  state-query transaction (commands `03`, `07`, `1b`, about 12 packets) that we
+  do not replicate yet.
+
 ## Open questions
+- Is the state-query preamble required before a set, or just upstream habit?
+  Test in the hidraw backend milestone, with a fallback of replaying it.
 - Meaning of the second SetAnimation and of the `09 00 00 55 00` constants.
 - Mixed colours (e.g. 80c0ff) and gamma/white balance not yet tested.
 - Brightness range: CLI offers off/low/medium/high/full; confirm byte values.

@@ -8,3 +8,4 @@ function(ccp_add_test name)
 endfunction()
 
 ccp_add_test(tst_rgb)
+ccp_add_test(tst_protocol)
