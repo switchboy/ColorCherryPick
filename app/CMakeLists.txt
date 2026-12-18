@@ -1,10 +1,10 @@
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2)
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Network)
 qt_standard_project_setup(REQUIRES 6.5)
 
 # Qt side logic without any QML, so tests can link it.
-add_library(ccp_appcore STATIC KeyboardController.cpp EffectCatalog.cpp PreviewAnimator.cpp PerKeyEditor.cpp StateStore.cpp StartValues.cpp GradientEditor.cpp ModelFiles.cpp ConfirmedModels.cpp)
+add_library(ccp_appcore STATIC KeyboardController.cpp EffectCatalog.cpp PreviewAnimator.cpp PerKeyEditor.cpp StateStore.cpp StartValues.cpp GradientEditor.cpp ModelFiles.cpp ConfirmedModels.cpp SingleInstance.cpp)
 target_include_directories(ccp_appcore PUBLIC ${PROJECT_SOURCE_DIR})
-target_link_libraries(ccp_appcore PUBLIC ccp_backend Qt6::Core Qt6::Gui)
+target_link_libraries(ccp_appcore PUBLIC ccp_backend Qt6::Core Qt6::Gui Qt6::Network)
 
 qt_add_executable(colorcherrypick main.cpp)
 

@@ -48,6 +48,10 @@ The model list comes from [cherryrgb-rs](https://github.com/skraus-dev/cherryrgb
 - **Unsupported:** boards without RGB backlight, mice, and any board in service/bootloader mode (the app never writes to those).
 The udev rule is generated from the table (`make udev-rule`); the app shows which model it found and its status.
 
+## One window, no tray
+Starting the app a second time brings the open window forward instead of opening another one (they would both write to the
+keyboard). There is deliberately no tray icon: the keyboard keeps its lighting, so the app only needs to run while you change it.
+
 ## Privacy
 The app talks to the keyboard through one hidraw node (interface 1, the vendor control interface)
 and only ever looks at reports on its own channel (report id 0x04). Reports of other kinds that

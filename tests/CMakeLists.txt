@@ -46,6 +46,12 @@ if(TARGET ccp_appcore)
   target_link_libraries(tst_confirmed_models PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_confirmed_models COMMAND tst_confirmed_models)
 
+  add_executable(tst_single_instance tst_single_instance.cpp)
+  target_include_directories(tst_single_instance PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(tst_single_instance PRIVATE ccp_appcore Qt6::Test)
+  add_test(NAME tst_single_instance COMMAND tst_single_instance)
+  set_tests_properties(tst_single_instance PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
   add_executable(tst_start_values tst_start_values.cpp)
   target_include_directories(tst_start_values PRIVATE ${PROJECT_SOURCE_DIR})
   target_link_libraries(tst_start_values PRIVATE ccp_appcore Qt6::Test)

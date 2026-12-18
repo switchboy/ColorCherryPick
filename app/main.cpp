@@ -15,6 +15,7 @@
 #include "app/KeyboardController.h"
 #include "app/ModelFiles.h"
 #include "app/PerKeyEditor.h"
+#include "app/SingleInstance.h"
 #include "app/StartValues.h"
 #include "app/StateStore.h"
 #include "app/PreviewAnimator.h"
@@ -39,6 +40,10 @@ int main(int argc, char *argv[]) {
     QCommandLineOption noStateOpt("no-state", "Neither load nor save the last applied settings.");
     parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, gradientOpt, stateOpt, noStateOpt, modelsOpt});
     parser.process(app);
+
+    // One window at a time. Tests, screenshots and the fake keyboard run alongside the real app.
+    ccp::SingleInstance instance(ccp::SingleInstance::defaultSocketPath());
+    if (!parser.isSet(fakeOpt) && !parser.isSet(smokeOpt) && !parser.isSet(shotOpt) && !instance.acquire()) return 0;
 
     // The user's model files are read before the keyboard thread exists (the model table is not thread safe).
     // Smoke tests and the fake backend ignore the real folder unless one is named.
@@ -134,6 +139,13 @@ int main(int argc, char *argv[]) {
                                  {"initialBrightness", start.brightness},
                                  {"initialIndex", start.modeIndex}});
     engine.loadFromModule("ColorCherryPick", "Main");
+    QObject::connect(&instance, &ccp::SingleInstance::raiseRequested, &app, [&engine] {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0))) {
+            window->showNormal(); // un-minimise
+            window->raise();
+            window->requestActivate();
+        }
+    });
 
     if (parser.isSet(smokeOpt)) {
         QTimer::singleShot(500, &app, [&] {
