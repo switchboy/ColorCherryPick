@@ -1,5 +1,14 @@
+From 07c67c0ecd73264dc33a5ee7658800e0cb764a07 Mon Sep 17 00:00:00 2001
+From: switchboy <16579757+switchboy@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 20:20:18 +0100
+Subject: [PATCH] docs: mark MX BOARD 2.0S FL RGB (0x00C4) as tested
+
+---
+ docs/COMPATIBILITY.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
 diff --git a/docs/COMPATIBILITY.md b/docs/COMPATIBILITY.md
-index 0d5a5b2..a57ccd0 100644
+index 0d5a5b2..27e5a46 100644
 --- a/docs/COMPATIBILITY.md
 +++ b/docs/COMPATIBILITY.md
 @@ -20,7 +20,7 @@ Please send a Pull Request with your keyboard model once you can report on suppo
@@ -7,7 +16,10 @@ index 0d5a5b2..a57ccd0 100644
  | MX BOARD 10.0 FL RGB          | 0x00BB               | ❌      | ❌ / ❌ / ❌ |
  | G80 3000 TKL NBL              | 0x00C3               | ❌      | ❌ / ❌ / ❌ |
 -| MX BOARD 2.0S FL RGB          | 0x00C4               | ❌      | ❌ / ❌ / ❌ |
-+| MX BOARD 2.0S FL RGB          | 0x00C4               | ✅      | ✅ / ❌ / ❌ |
++| MX BOARD 2.0S FL RGB          | 0x00C4               | ✅      | ✅ / ✅ / ❌ |
  | G80 3000 TKL RGB              | 0x00C5               | ✅      | ✅ / ✅ / ❌ |
  | MV BOARD 3.0 FL RGB           | 0x00C7               | ❌      | ❌ / ❌ / ❌ |
  | CCF MX 8.0 TKL BL             | 0x00C9               | ❌      | ❌ / ❌ / ❌ |
+-- 
+2.56.1
+

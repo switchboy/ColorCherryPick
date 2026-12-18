@@ -147,4 +147,4 @@ Reviewers: Sonnet 5.5, DeepSeek V4.1 Flash, Qwen (local). Fable 5.2 was unavaila
 See docs/reviews/ for findings, verdicts and what changed.
 
 ## Open items on hold
-- Upstream compatibility report for cherryrgb-rs: drafted, waiting until the project is finished (docs/upstream-report/).
+- Upstream compatibility report: POSTED as skraus-dev/cherryrgb-rs#74 (docs/upstream-report/).

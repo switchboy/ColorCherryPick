@@ -1,18 +1,11 @@
 # Report to cherryrgb-rs: MX BOARD 2.0S FL RGB (046a:00c4) works
 
-STATUS: ON HOLD by the owner. File this when the project is finished, after updating it.
+STATUS: **POSTED** on 2026-12-18 as https://github.com/skraus-dev/cherryrgb-rs/pull/74 (from the owner's GitHub account, as a
+fork branch; the commit author is the account's `noreply` address, not a personal email).
 
-Upstream: https://github.com/skraus-dev/cherryrgb-rs. Their contributing notes ask for compatibility reports as a
-pull request that edits `docs/COMPATIBILITY.md`, using their PR template (the body here follows it), with a
-conventional-commit message, e.g. `docs: mark MX BOARD 2.0S FL RGB (0x00C4) as tested`.
+- `compat-0x00c4.patch`: the commit as pushed (one table row: Tested ✅, Animation ✅, Custom Colors ✅, Key Remap ❌).
+- `pr-body.md`: the description as posted (what was verified and how, the 21 x 6 index map, two protocol observations).
 
-Files:
-- `compat-0x00c4.patch`: the one-line table change, made against upstream commit `495a52c` (check it still applies).
-- `pr-body.md`: the PR description.
-
-Before filing, update:
-- [ ] Custom per-key colours: replace "Not tested" with the spike S2 / E2b result (and flip the table column if it works).
-- [ ] Re-check the other claims (modes, brightness, no kernel driver detach, no preamble needed) against the final code.
-- [ ] Owner to approve the wording, which is in the owner's voice and mentions the OS and kernel.
-- [ ] Decide who files it (the `gh` login on this machine is the `switchboy` account) and which name/email goes on the commit.
-- [ ] Do not link this repository unless it is public by then.
+If upstream asks for changes, edit the branch `docs/compat-mx-board-2-0s-00c4` of the fork and answer in the PR.
+Verified with the real tools before posting: `cherryrgb_cli custom-colors ff0000 00ff00 0000ff` lit Esc red, backtick green, Tab blue
+and nothing else.
