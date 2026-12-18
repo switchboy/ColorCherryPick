@@ -23,8 +23,8 @@ enum class Brightness : std::uint8_t { Off = 0, Low = 1, Medium = 2, High = 3, F
 enum class Speed : std::uint8_t { VeryFast = 0, Fast = 1, Medium = 2, Slow = 3, VerySlow = 4 };
 
 // Built-in firmware modes (values from the vendor tool traffic, via cherryrgb-rs).
-// Only the "official" ones are listed; the unofficial ones (radar, vortex, fire,
-// stars, rain, wave-mid) stay out until a hardware spike shows they behave.
+// Only the "official" ones are listed. The unofficial ones (radar 0x04, vortex 0x05, fire 0x06, stars 0x07, rain 0x0B,
+// wave-mid 0x0E) were tried on a 00c4 and are ignored by it (docs/spike-1.md), so they are not offered.
 // Static is verified on a 046a:00c4; the rest are unverified there until spike S1.
 enum class Mode : std::uint8_t {
     Wave = 0x00,      // colour + speed, or rainbow

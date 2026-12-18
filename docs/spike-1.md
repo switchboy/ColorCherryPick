@@ -29,7 +29,11 @@ All parameters below were medium speed (2) and high brightness (3).
 - Whether speed has a visible effect in every mode that supports it (only medium was tried).
 - Whether brightness works the same in every mode.
 - Rainbow flag on modes other than Wave.
-- The six unofficial modes (radar, vortex, fire, stars, rain, wave-mid) were not tried.
+- The six unofficial modes were tried one at a time on a 046a:00c4 (owner watching, standard effect packet, only the mode
+  byte changed, acknowledged by the keyboard every time): radar 0x04, vortex 0x05, fire 0x06, stars 0x07, rain 0x0B and
+  wave-mid 0x0E. **None of them does anything on this model**: the keyboard keeps showing the previous picture. A
+  following official effect (Static) was applied normally, so the keyboard was still listening. Conclusion: they are not
+  usable on the 00c4, and are not offered. Other models might differ; nobody has tested them.
 
 ## Bug found by this spike
 The first run failed intermittently because the hidraw node also delivers report ids
