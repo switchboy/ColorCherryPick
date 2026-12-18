@@ -16,7 +16,7 @@
   a toggle switches to per-key editing (E2). Whole-keyboard stays the simple path.
 
 - **Legal hygiene:** only MIT-compatible, clean-room sources (see `spike-1.md`). No vendor installer data, no GPL tables.
-- **Deferred:** two-colour experiment ("later").
+- **Done, negative:** two-colour experiment (docs/spike-1.md): the keyboard ignores a second colour in the packet.
 - **Preview:** animated approximation of each effect (owner: "will look cool"). Reactive modes react to mouse clicks on the preview keys.
 
 - **E2a done (2026-12-18):** the drawing is a full-size ANSI layout (104 keys), every key has a name and its USB HID

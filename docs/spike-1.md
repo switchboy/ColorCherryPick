@@ -58,8 +58,14 @@ MX 3.1 manual, which lists the same built-in effects.
 - Cherry's own Utility stores its settings directly in the keyboard too.
 - Effect speed is also adjustable on the keyboard (FN keys), consistent with the speed byte.
 Conclusion: effects are one colour or the firmware rainbow. A second colour is not offered by
-the vendor and is not expected to work. Not tested on hardware (it would mean writing into
-bytes that are always zero in vendor traffic).
+the vendor and is not expected to work.
+
+**Tested on a 046a:00c4 (owner watching, owner approved this one departure from "known packet shapes only"):** a standard
+effect transaction in which only bytes 17..19 of the animation packet (always zero in vendor traffic, right after the
+colour at 14..16) held a second colour, checksum recomputed, nothing else changed. Breathing (red + blue) showed red only;
+Curve (red + green) showed red only. The keyboard acknowledged both and showed the new effect, so it was listening: it
+simply ignores those bytes. **Conclusion: effects take one colour or the firmware rainbow; there is no second colour.**
+Not tried on other models.
 
 ## Key index map (spike S2): clean-room sources only
 Decision (owner): **do not download or extract Cherry's installer.** Its licence terms are
@@ -70,4 +76,4 @@ Allowed sources:
 2. Empirical checks on the owner's keyboard: light one slot, the owner says which key lit.
 3. Our own key geometry for the preview, drawn by us.
 Not allowed: copying code or data tables from GPL projects (OpenRGB is GPL-2.0) or from vendor software.
-Also deferred by the owner: the two-colour experiment (writing a second colour into the zero bytes).
+The two-colour experiment was done afterwards, see above.
