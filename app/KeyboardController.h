@@ -28,6 +28,8 @@ class KeyboardController : public QObject {
     Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
     // True when the user should see a message: not connected, or the last action failed.
     Q_PROPERTY(bool problem READ problem NOTIFY problemChanged)
+    // True when the last Apply failed and can be sent again with the same settings.
+    Q_PROPERTY(bool canRetry READ canRetry NOTIFY canRetryChanged)
 
 public:
     using BackendFactory = std::function<std::unique_ptr<KeyboardBackend>()>;
@@ -42,6 +44,7 @@ public:
     bool connected() const { return m_connected; }
     QString errorText() const { return m_errorText; }
     bool problem() const { return !m_connected || !m_errorText.isEmpty(); }
+    bool canRetry() const { return m_lastFailed.has_value(); }
 
     // Static colour; brightness 0 (off) .. 4 (full). Opens the device first if needed.
     // If a request is already running, the newest one waits and replaces any older waiting one.
@@ -52,12 +55,15 @@ public:
     Q_INVOKABLE void applyEffect(int mode, const QColor &color, bool rainbow, int speed,
                                  int brightness);
     Q_INVOKABLE void reconnect();
+    // Sends the last failed Apply again (opening the device first if needed). No-op if none.
+    Q_INVOKABLE void retry();
 
 signals:
     void busyChanged();
     void connectedChanged();
     void errorTextChanged();
     void problemChanged();
+    void canRetryChanged();
 
     // Internal, to the worker thread.
     void requestConnect();
@@ -91,6 +97,9 @@ private:
     bool m_lastProblem = true;
     QString m_errorText;
     std::optional<Pending> m_pending;
+    std::optional<proto::Effect> m_inFlight;   // what the worker is writing right now
+    std::optional<proto::Effect> m_lastFailed; // kept so Retry can replay it
+    void setLastFailed(const std::optional<proto::Effect> &effect);
 };
 
 } // namespace ccp

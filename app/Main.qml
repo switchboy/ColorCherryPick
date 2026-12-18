@@ -62,6 +62,11 @@ ApplicationWindow {
                     text: qsTr("Reconnect")
                     onClicked: root.controller.reconnect()
                 }
+                Button {
+                    visible: root.controller.canRetry
+                    text: qsTr("Retry")
+                    onClicked: root.controller.retry()
+                }
             }
         }
 

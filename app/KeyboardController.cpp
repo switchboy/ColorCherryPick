@@ -142,7 +142,18 @@ void KeyboardController::applyEffect(int mode, const QColor &color, bool rainbow
     submit(e);
 }
 
+void KeyboardController::setLastFailed(const std::optional<proto::Effect> &effect) {
+    const bool before = canRetry();
+    m_lastFailed = effect;
+    if (before != canRetry()) emit canRetryChanged();
+}
+
+void KeyboardController::retry() {
+    if (m_lastFailed) submit(*m_lastFailed);
+}
+
 void KeyboardController::dispatch(const Pending &p) {
+    m_inFlight = p.effect;
     setBusy(true);
     emit requestApply(p.effect);
 }
@@ -181,6 +192,10 @@ void KeyboardController::onProbed(bool connected, const QString &message) {
 }
 
 void KeyboardController::onFinished(bool ok, bool connected, const QString &message) {
+    // A finished write either succeeded (nothing to retry) or failed (remember it, so Retry
+    // can send exactly the same thing). A plain Reconnect has no effect attached.
+    if (m_inFlight) setLastFailed(ok ? std::nullopt : m_inFlight);
+    m_inFlight.reset();
     updateConnection(connected, ok ? QString() : message, !ok && connected);
 
     if (m_pending) {

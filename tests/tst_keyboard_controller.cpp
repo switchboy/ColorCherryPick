@@ -267,6 +267,72 @@ private slots:
         QCOMPARE(m_fake.load()->applied().size(), std::size_t(8)); // one write per call
         QVERIFY(m_fake.load()->frames().empty());
     }
+    // --- retry ---------------------------------------------------------------------------
+    void aFailedApplyCanBeRetriedWithTheSameSettings() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QVERIFY(!c.canRetry());
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.applyEffect(int(proto::Mode::Ripples), QColor(1, 2, 3), false, 1, 3);
+        QTRY_VERIFY(c.canRetry());
+        QVERIFY(m_fake.load()->applied().empty());
+        c.retry();
+        QTRY_VERIFY(!c.canRetry());
+        QVERIFY(!c.problem());
+        QCOMPARE(m_fake.load()->applied().size(), std::size_t(1));
+        const proto::Effect e = m_fake.load()->applied().back();
+        QCOMPARE(e.mode, proto::Mode::Ripples);
+        QCOMPARE(e.color, (Rgb{1, 2, 3}));
+        QCOMPARE(e.speed, proto::Speed::Fast);
+        QCOMPARE(e.brightness, proto::Brightness::High);
+    }
+    void retryAfterALostConnectionReopensTheDevice() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        m_fake.load()->failNextApply(ErrorCode::IoError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.canRetry());
+        QVERIFY(!c.connected());
+        c.retry();
+        QTRY_VERIFY(!c.canRetry());
+        QVERIFY(c.connected());
+        QCOMPARE(m_fake.load()->applied().size(), std::size_t(1));
+    }
+    void retryWithNothingToRetryDoesNothing() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        c.retry();
+        QVERIFY(!c.busy());
+        QVERIFY(m_fake.load()->applied().empty());
+    }
+    void aConnectionFailureAloneIsNotRetryable() {
+        m_present = false;
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load() != nullptr);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.problem());
+        QVERIFY(!c.canRetry()); // nothing was ever applied; Reconnect is the right action
+    }
+    void aNewSuccessfulApplyClearsTheRetry() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.canRetry());
+        c.apply(Qt::green, 2);
+        QTRY_VERIFY(!c.canRetry());
+    }
+    void retryChangesAreAnnounced() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QSignalSpy spy(&c, &KeyboardController::canRetryChanged);
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.canRetry());
+        c.retry();
+        QTRY_VERIFY(!c.canRetry());
+        QCOMPARE(spy.count(), 2);
+    }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());
