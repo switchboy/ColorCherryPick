@@ -32,7 +32,35 @@ len 0x2a @ 0x150 (378 bytes); 0x1B len 0x38 @ 0x00 0x38 and len 0x0e @ 0x70 (126
 - Extra slots that our ANSI drawing does not have: ISO/JIS positions (0x64, 0x8b, 0x8a, 0x88, 0x32, 0x87, 0x89, 0x85)
   and what look like media keys (slots 108, 114, 120).
 
-## NOT yet verified
+## S2b: per-key writes verified on the real keyboard (same day, owner watching)
+Method: our own `HidrawBackend::applyFrame` (the vendor sequence: start, set-animation(Custom), trailer, end, then
+7 SetCustomLED chunks), one frame per test, lighting only the named slots. Every frame returned OK, **all 11 packets
+including the 7 data chunks were echoed**, so the sequence is accepted and the echo assumption holds. After the tests
+the keyboard was put back on static green with `applyEffect`, which replaces the custom frame.
+
+| Frame | Slots lit | Expected from the table | Seen by the owner |
+|---|---|---|---|
+| 1 | 14 9 15 21, red | W A S D | exactly W A S D, rest dark |
+| A | 89 94 95 101 green; 0 and 124 blue; 41 white | arrows; Esc and numpad Enter; space bar | all as expected, nothing else lit |
+| B | 47 yellow; 71 magenta; 6 cyan; 102 orange | RWin; (a0 01 00); (a0 03 00); special | **calculator key** (above NumLock); **Fn key** (next to Right Alt); **Cherry key** (between Esc and F1); nothing |
+| C | 108 pink; 114 lime; 120 purple; 10 35 53 59 75 76 87 123 white | media keys?; ISO/JIS | Previous (above `/`), Play/Pause (above `*`), Next (above `-`) on the numpad; **no white at all** |
+
+(The owner's report called the first colour "purple"; read as pink because pink, lime, purple were lit in that order.)
+
+Conclusions:
+- The keyboard's key table is a correct map from slot to key for every key tested (11 typing keys across both ends of the matrix).
+- Real keys that our drawing lacked: **Cherry key** (slot 6), **Calculator** (slot 47, listed as RWin in the table but it is the
+  calculator key above NumLock), **Previous / Play-Pause / Next** (slots 108, 114, 120, above `/ * -`).
+- The key next to Right Alt is **Fn** (slot 71), not RWin. The matrix position of slot 47 (column 7, row 5) is NOT where the key is, so
+  slot -> screen position must come from the key identity, never from column and row.
+- No LED at the ISO/JIS slots 10 35 53 59 75 76 87 123, nor at 102.
+- Writes: per-key frames work. They write keyboard memory, as the vendor tool does, so the UI sends one per Apply.
+
+## Still NOT verified
+- Whether the brightness byte of the Custom header scales a per-key frame (all tests used Full).
+- Slots not yet seen lit (most of the 104 typing keys are taken from the table on trust; the 11 tested matched).
+
+## Earlier caveat (resolved above)
 This is the keyboard's *key assignment* table. That the LED of slot N sits under the key assigned to slot N is an
 assumption (very likely, the table is indexed by the same 126 positions) that has to be confirmed by lighting
 individual slots (S2b). Ambiguous entries to check by eye: slot 47 (RWin, in the middle of the space bar row),
