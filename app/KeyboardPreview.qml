@@ -9,7 +9,7 @@ Item {
     required property var colors      // one colour per key
     required property real unitsWide
     required property real unitsHigh
-    signal keyPressed(int index)
+    signal keyPressed(int index, int button) // button: Qt.LeftButton or Qt.RightButton
 
     readonly property real unit: width / (unitsWide + 0.6)
     readonly property real gap: unit * 0.1
@@ -64,7 +64,8 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    onPressed: root.keyPressed(keycap.index)
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPressed: (mouse) => root.keyPressed(keycap.index, mouse.button)
                 }
             }
         }

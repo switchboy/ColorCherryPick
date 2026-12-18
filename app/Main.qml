@@ -11,6 +11,21 @@ ApplicationWindow {
     property int initialIndex: 0
     property bool startPerKey: false
 
+    // Three colours, each with its own purpose; the single picker edits whichever is active.
+    property color effectColor: "#00ff00"   // whole-keyboard effects
+    property color brushColor: "#ff0000"    // per key: what a click paints
+    property color baseColor: "#0000ff"     // per key: the solid colour "Fill all" lays down
+    property bool editingBase: false
+    // A function, not a binding: the change handlers below run at the moment a target changes, and a
+    // binding may not have been re-evaluated yet by then (it would hand the picker the OLD colour).
+    function activeColor() { return perKey ? (editingBase ? baseColor : brushColor) : effectColor }
+    function setActiveColor(c) {
+        if (perKey) { if (editingBase) baseColor = c; else brushColor = c }
+        else effectColor = c
+    }
+    onPerKeyChanged: picker.setColor(activeColor())
+    onEditingBaseChanged: picker.setColor(activeColor())
+
     width: 980
     height: 880
     minimumWidth: 780
@@ -32,7 +47,7 @@ ApplicationWindow {
     // Keep the preview in step with the controls, and pause it when nobody can see it
     // (or when the per-key editor, which has nothing to animate, is showing).
     Binding { target: root.animator; property: "mode"; value: root.info.mode }
-    Binding { target: root.animator; property: "color"; value: picker.value }
+    Binding { target: root.animator; property: "color"; value: root.effectColor }
     Binding { target: root.animator; property: "rainbow"
               value: root.info.supportsRainbow && rainbowSwitch.checked }
     Binding { target: root.animator; property: "speed"; value: root.firmwareSpeed }
@@ -78,6 +93,7 @@ ApplicationWindow {
 
         TabBar {
             id: modeTabs
+            objectName: "modeTabs"
             Layout.alignment: Qt.AlignHCenter
             currentIndex: root.startPerKey ? 1 : 0
             TabButton { text: qsTr("Whole keyboard") }
@@ -87,12 +103,13 @@ ApplicationWindow {
         Label {
             Layout.alignment: Qt.AlignHCenter
             text: root.perKey
-                  ? qsTr("Click keys to paint them with the colour below. Nothing is sent until you press Apply.")
+                  ? qsTr("Click keys to paint them with the brush colour. Nothing is sent until you press Apply.")
                   : qsTr("Preview: an approximation of the effect. Nothing is sent until you press Apply.")
             opacity: 0.7
         }
 
         KeyboardPreview {
+            objectName: "preview"
             Layout.fillWidth: true
             Layout.maximumWidth: 900
             Layout.alignment: Qt.AlignHCenter
@@ -101,8 +118,11 @@ ApplicationWindow {
             colors: root.perKey ? root.editor.colors : root.animator.colors
             unitsWide: root.animator.width
             unitsHigh: root.animator.height
-            onKeyPressed: (index) => {
-                if (root.perKey) root.editor.paint(index, picker.value)
+            onKeyPressed: (index, button) => {
+                // Left click paints with the brush, right click with the base colour (an eraser
+                // back to the base). In the effects tab any click is a simulated key press.
+                if (root.perKey)
+                    root.editor.paint(index, button === Qt.RightButton ? root.baseColor : root.brushColor)
                 else root.animator.press(index)
             }
         }
@@ -127,14 +147,46 @@ ApplicationWindow {
                 Layout.alignment: Qt.AlignTop
                 spacing: 10
 
-                Label {
+                // Per key: two colours, the picker edits the selected one.
+                RowLayout {
                     visible: root.perKey
-                    text: qsTr("Brush colour")
+                    Layout.fillWidth: true
+                    spacing: 8
+                    ButtonGroup { id: colourTarget }
+                    Button {
+                        Layout.fillWidth: true
+                        checkable: true
+                        checked: !root.editingBase
+                        ButtonGroup.group: colourTarget
+                        onClicked: root.editingBase = false
+                        contentItem: RowLayout {
+                            spacing: 8
+                            Rectangle { width: 22; height: 22; radius: 4; color: root.brushColor
+                                        border.color: "#80ffffff"; border.width: 1 }
+                            Label { text: qsTr("Brush"); Layout.fillWidth: true }
+                        }
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        checkable: true
+                        checked: root.editingBase
+                        ButtonGroup.group: colourTarget
+                        onClicked: root.editingBase = true
+                        contentItem: RowLayout {
+                            spacing: 8
+                            Rectangle { width: 22; height: 22; radius: 4; color: root.baseColor
+                                        border.color: "#80ffffff"; border.width: 1 }
+                            Label { text: qsTr("Base"); Layout.fillWidth: true }
+                        }
+                    }
                 }
                 ColorPicker {
                     id: picker
+                    objectName: "picker"
                     Layout.fillWidth: true
                     visible: root.perKey || root.showColor
+                    Component.onCompleted: setColor(root.activeColor())
+                    onValueChanged: root.setActiveColor(value)
                 }
                 Label {
                     Layout.fillWidth: true
@@ -196,9 +248,10 @@ ApplicationWindow {
                     rowSpacing: 8
                     columnSpacing: 8
                     Button {
+                        objectName: "fillBase"
                         Layout.fillWidth: true
-                        text: qsTr("Fill all keys")
-                        onClicked: root.editor.fill(picker.value)
+                        text: qsTr("Fill all with base")
+                        onClicked: root.editor.fill(root.baseColor)
                     }
                     Button {
                         Layout.fillWidth: true
@@ -208,12 +261,12 @@ ApplicationWindow {
                     Button {
                         Layout.fillWidth: true
                         text: qsTr("Paint W A S D")
-                        onClicked: root.editor.paintWasd(picker.value)
+                        onClicked: root.editor.paintWasd(root.brushColor)
                     }
                     Button {
                         Layout.fillWidth: true
                         text: qsTr("Paint arrow keys")
-                        onClicked: root.editor.paintArrows(picker.value)
+                        onClicked: root.editor.paintArrows(root.brushColor)
                     }
                 }
                 Label {
@@ -221,7 +274,7 @@ ApplicationWindow {
                     visible: root.perKey
                     wrapMode: Text.WordWrap
                     opacity: 0.75
-                    text: qsTr("Game mode: fill all keys with a base colour, pick a second colour, then paint W A S D.")
+                    text: qsTr("Game mode: fill everything with the base colour, then paint W A S D with the brush. Left-click paints a key with the brush, right-click puts it back to the base colour.")
                 }
                 Label {
                     Layout.fillWidth: true
@@ -254,6 +307,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             Button {
+                objectName: "applyButton"
                 text: qsTr("Apply to keyboard")
                 highlighted: true
                 enabled: !root.controller.busy && (!root.perKey || root.editor.canApply)
@@ -265,7 +319,7 @@ ApplicationWindow {
                         return
                     }
                     root.controller.applyEffect(
-                        root.info.mode, picker.value,
+                        root.info.mode, root.effectColor,
                         root.info.supportsRainbow && rainbowSwitch.checked,
                         root.firmwareSpeed, brightness.value)
                 }

@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Test)
+find_package(Qt6 REQUIRED COMPONENTS Test Qml Quick QuickControls2)
 qt_standard_project_setup()
 
 function(ccp_add_test name)
@@ -31,13 +31,20 @@ if(TARGET ccp_appcore)
   target_link_libraries(tst_per_key_editor PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_per_key_editor COMMAND tst_per_key_editor)
 
+  # Loads the real Main.qml from the source tree and drives it headlessly.
+  add_executable(tst_ui_colours tst_ui_colours.cpp)
+  target_include_directories(tst_ui_colours PRIVATE ${PROJECT_SOURCE_DIR})
+  target_compile_definitions(tst_ui_colours PRIVATE CCP_APP_DIR="${PROJECT_SOURCE_DIR}/app")
+  target_link_libraries(tst_ui_colours PRIVATE ccp_appcore Qt6::Test Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+  add_test(NAME tst_ui_colours COMMAND tst_ui_colours)
+
   add_executable(tst_preview_animator tst_preview_animator.cpp)
   target_include_directories(tst_preview_animator PRIVATE ${PROJECT_SOURCE_DIR})
   target_link_libraries(tst_preview_animator PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_preview_animator COMMAND tst_preview_animator)
 
-  set_tests_properties(tst_keyboard_controller tst_preview_animator tst_per_key_editor PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  set_tests_properties(tst_keyboard_controller tst_preview_animator tst_per_key_editor tst_ui_colours PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 
 # Guards the udev rule's scope (code review): one model, one interface, hidraw only, no raw USB.

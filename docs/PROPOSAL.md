@@ -34,7 +34,8 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] E1.1 preview fixes from owner feedback: Scan ping-pong, Ripples fade when the front reaches the end (speed-scaled), automatic demo press on G for reactive modes (debounced)
 - [x] E2a groundwork (no hardware): full-size ANSI drawing (104 keys) with names and USB HID usage ids, per-key colour model (fill, clear, paint WASD / arrows), pure `buildFrame(colors, slotMap)`, Whole keyboard / Per key tabs. Per-key Apply is DISABLED: no verified key map yet, nothing is wired to applyFrame.
 - [x] S2/S2b: the keyboard's own key table read (read-only), per-key writes verified by eye on the 00c4, special keys identified (docs/spike-2.md)
-- [x] E2b: verified slot map, real layout (Cherry key, calculator, media keys, Fn), per-key Apply wired through the controller (one frame per Apply, retryable); awaiting the owner's hands-on check in the app
+- [x] E2b: verified slot map, real layout (Cherry key, calculator, media keys, Fn), per-key Apply wired through the controller (one frame per Apply, retryable); owner checked: Apply is a 1:1 copy of the picture, brightness scales the whole frame
+- [x] E2c owner feedback: base colour. Brush and Base swatches (the one picker edits the selected one), Fill all with base, right-click paints a key back to the base colour. Headless UI integration test drives the real Main.qml (tests/tst_ui_colours.cpp)
 - [ ] (old entry) after spike S2: HID usage -> lighting slot map from the keyboard's own read-only answers; enable per-key Apply; first per-key write on hardware (owner present)
 - [ ] E2 (older entry) per-key editor; E2 per-key editor with whole-keyboard default + per-key toggle (docs/EFFECTS-PROPOSAL.md)
 

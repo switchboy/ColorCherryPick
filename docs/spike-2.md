@@ -56,8 +56,11 @@ Conclusions:
 - No LED at the ISO/JIS slots 10 35 53 59 75 76 87 123, nor at 102.
 - Writes: per-key frames work. They write keyboard memory, as the vendor tool does, so the UI sends one per Apply.
 
+## Verified later through the app (owner, 2026-12-18)
+- Per-key Apply from the app is a 1:1 copy of the on-screen picture to the keyboard.
+- The brightness slider scales the whole per-key frame (brightness is global, not per key).
+
 ## Still NOT verified
-- Whether the brightness byte of the Custom header scales a per-key frame (all tests used Full).
 - Slots not yet seen lit (most of the 104 typing keys are taken from the table on trust; the 11 tested matched).
 
 ## Earlier caveat (resolved above)
