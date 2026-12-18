@@ -142,3 +142,6 @@ This keeps early milestones low-risk and shippable.
 ## Code review round 1 (2026-12-18)
 Reviewers: Sonnet 5.5, DeepSeek V4.1 Flash, Qwen (local). Fable 5.2 was unavailable (needs usage credits).
 See docs/reviews/ for findings, verdicts and what changed.
+
+## Open items on hold
+- Upstream compatibility report for cherryrgb-rs: drafted, waiting until the project is finished (docs/upstream-report/).
