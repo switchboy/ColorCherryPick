@@ -41,6 +41,11 @@ if(TARGET ccp_appcore)
   target_link_libraries(tst_model_files PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_model_files COMMAND tst_model_files)
 
+  add_executable(tst_confirmed_models tst_confirmed_models.cpp)
+  target_include_directories(tst_confirmed_models PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(tst_confirmed_models PRIVATE ccp_appcore Qt6::Test)
+  add_test(NAME tst_confirmed_models COMMAND tst_confirmed_models)
+
   add_executable(tst_start_values tst_start_values.cpp)
   target_include_directories(tst_start_values PRIVATE ${PROJECT_SOURCE_DIR})
   target_link_libraries(tst_start_values PRIVATE ccp_appcore Qt6::Test)

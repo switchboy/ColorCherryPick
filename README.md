@@ -42,7 +42,7 @@ The model list comes from [cherryrgb-rs](https://github.com/skraus-dev/cherryrgb
 - **Verified:** CHERRY MX BOARD 2.0S FL RGB (the author's), and the boards upstream has tested: MX BOARD 3.0S FL RGB,
   G80 3000 TKL RGB, G80 3000N TKL/FL RGB, MX BOARD 10.0N FL RGB.
 - **Not verified:** the other RGB boards of the list (for example MX BOARD 8.0 TKL RGB). They use the same protocol and are
-  allowed, with a notice in the app. If yours works (or does not), please say so.
+  allowed, with a notice in the app and a one-time question before the first per-key picture. If yours works (or does not), please say so.
 - **Not implemented yet:** the legacy MX BOARD 6.0 RGB speaks a different, streaming protocol. Nobody has implemented it here;
   contributions are welcome (see docs/ADDING-A-MODEL.md).
 - **Unsupported:** boards without RGB backlight, mice, and any board in service/bootloader mode (the app never writes to those).

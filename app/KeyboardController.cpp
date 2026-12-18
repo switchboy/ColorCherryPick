@@ -213,8 +213,24 @@ void KeyboardController::applyPerKey(PerKeyEditor *editor) {
         refreshProblem();
         return;
     }
-    submit(FrameRequest{result.frame, editor->frameBrightness()});
+    const FrameRequest request{result.frame, editor->frameBrightness()};
+    if (m_deviceStatus == "not verified" && !m_confirmed.count(m_devicePid)) {
+        m_awaitingConfirmation = request; // nothing is sent until the user says yes
+        emit confirmationNeeded(m_deviceName);
+        return;
+    }
+    submit(request);
 }
+
+void KeyboardController::confirmUnverified() {
+    if (!m_awaitingConfirmation) return;
+    const FrameRequest request = *m_awaitingConfirmation;
+    m_awaitingConfirmation.reset();
+    if (m_confirmed.insert(m_devicePid).second) emit modelConfirmed(m_devicePid);
+    submit(request);
+}
+
+void KeyboardController::declineUnverified() { m_awaitingConfirmation.reset(); }
 
 void KeyboardController::setLastFailed(const std::optional<Request> &request) {
     const bool before = canRetry();
@@ -242,6 +258,8 @@ void KeyboardController::setError(const QString &error, bool sticky) {
 }
 
 void KeyboardController::clearDevice() {
+    m_awaitingConfirmation.reset(); // the question belonged to this connection
+    m_devicePid = 0;
     if (m_deviceName.isEmpty() && m_deviceStatus.isEmpty() && m_deviceNote.isEmpty()) return;
     m_deviceName.clear();
     m_deviceStatus.clear();
@@ -251,6 +269,8 @@ void KeyboardController::clearDevice() {
 
 void KeyboardController::onDeviceSeen(int vendorId, int productId) {
     Q_UNUSED(vendorId) // always Cherry: discovery only returns vendor 046a
+    if (m_devicePid != productId) m_awaitingConfirmation.reset();
+    m_devicePid = productId;
     const DeviceDescription d = describeDevice(static_cast<std::uint16_t>(productId));
     const QString name = QString::fromStdString(d.name), status = QString::fromStdString(d.status),
                   note = QString::fromStdString(d.note);

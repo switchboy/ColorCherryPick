@@ -473,4 +473,32 @@ ApplicationWindow {
         running: root.controller.busy
         visible: running
     }
+
+    // The first per-key picture on a model nobody has verified asks once (docs/MULTI-MODEL-PROPOSAL.md).
+    Dialog {
+        id: unverifiedDialog
+        objectName: "unverifiedDialog"
+        property string modelName: ""
+        title: qsTr("This model has not been verified")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 40, 460)
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: root.controller.confirmUnverified()
+        onRejected: root.controller.declineUnverified()
+        Label {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("%1 uses the same protocol as keyboards that have been tested, but nobody has confirmed per-key colours on it yet. "
+                       + "The app only sends the standard lighting commands and never touches firmware. Send this picture anyway? "
+                       + "You will not be asked again for this model.").arg(unverifiedDialog.modelName)
+        }
+    }
+    Connections {
+        target: root.controller
+        function onConfirmationNeeded(modelName) {
+            unverifiedDialog.modelName = modelName
+            unverifiedDialog.open()
+        }
+    }
 }

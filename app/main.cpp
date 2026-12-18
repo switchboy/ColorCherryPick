@@ -1,6 +1,7 @@
 #include <QCommandLineParser>
 #include <QDebug>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -9,6 +10,7 @@
 #include <QTimer>
 
 #include "app/EffectCatalog.h"
+#include "app/ConfirmedModels.h"
 #include "app/GradientEditor.h"
 #include "app/KeyboardController.h"
 #include "app/ModelFiles.h"
@@ -81,6 +83,20 @@ int main(int argc, char *argv[]) {
     // What the controls start with: the last applied settings, if there are any.
     const ccp::StartValues start = ccp::startValuesFrom(saved, catalog, modeIndex, parser.isSet(perKeyOpt));
     if (saved.frame) editor.restore(saved.frame->frame, saved.frame->brightness);
+
+    // Unverified models are confirmed once. The answers are kept next to the state file, never by the fake keyboard
+    // unless a state file is named (same rule as the saved lighting).
+    if (!parser.isSet(noStateOpt) && (!parser.isSet(fakeOpt) || parser.isSet(stateOpt))) {
+        const QString file = (parser.isSet(stateOpt) ? QFileInfo(parser.value(stateOpt)).absolutePath()
+                                                     : QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)) +
+                             "/confirmed-models.json";
+        controller.setConfirmedModels(ccp::loadConfirmedModels(file));
+        QObject::connect(&controller, &ccp::KeyboardController::modelConfirmed, &app, [file](int pid) {
+            auto pids = ccp::loadConfirmedModels(file);
+            pids.insert(pid);
+            ccp::saveConfirmedModels(file, pids);
+        });
+    }
 
     // Every picture follows the keys the connected keyboard has.
     QObject::connect(&controller, &ccp::KeyboardController::layoutChanged, &app,

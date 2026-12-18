@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <variant>
 
 #include "app/PerKeyEditor.h"
@@ -77,6 +78,12 @@ public:
     // Sends the editor's colours as one per-key frame (one write per call). Keys without a lighting
     // slot block it with an error. A null editor is ignored.
     Q_INVOKABLE void applyPerKey(ccp::PerKeyEditor *editor);
+    // The first per-key picture on a model that nobody has verified waits for a yes (the confirmationNeeded
+    // signal): confirmUnverified() sends it and remembers the model, declineUnverified() drops it.
+    Q_INVOKABLE void confirmUnverified();
+    Q_INVOKABLE void declineUnverified();
+    // Models (product ids) the user confirmed in an earlier run.
+    void setConfirmedModels(const std::set<int> &pids) { m_confirmed = pids; }
     Q_INVOKABLE void reconnect();
     // Sends the last failed Apply again (opening the device first if needed). No-op if none.
     Q_INVOKABLE void retry();
@@ -88,6 +95,8 @@ signals:
     void problemChanged();
     void canRetryChanged();
     void deviceChanged();
+    void confirmationNeeded(const QString &modelName);
+    void modelConfirmed(int productId); // remember it (the app stores the id)
     // The keys this keyboard has, derived from its own key table once per connection (or the full 00c4 drawing when
     // it cannot be read). Editors and previews follow it.
     void layoutChanged(const ccp::DrawnLayout &layout);
@@ -135,6 +144,9 @@ private:
     bool m_lastProblem = true;
     QString m_errorText;
     QString m_deviceName, m_deviceStatus, m_deviceNote;
+    int m_devicePid = 0;
+    std::set<int> m_confirmed;
+    std::optional<FrameRequest> m_awaitingConfirmation;
     std::optional<Pending> m_pending;
     std::optional<Request> m_inFlight;   // what the worker is writing right now
     std::optional<Request> m_lastFailed; // kept so Retry can replay it

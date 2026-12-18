@@ -297,6 +297,19 @@ private slots:
         child("brightnessSlider")->setProperty("value", 1);
         QCOMPARE(m_gradient->result()->brightness(), 1);
     }
+    void theUnverifiedModelQuestionOpensAndNamesTheModel() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *dialog = child("unverifiedDialog");
+        QVERIFY(dialog);
+        QVERIFY(!dialog->property("visible").toBool());
+        emit m_controller->confirmationNeeded("Some TKL board");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QCOMPARE(dialog->property("modelName").toString(), QString("Some TKL board"));
+        QMetaObject::invokeMethod(dialog, "reject"); // answering no must be safe with nothing waiting
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
     void theFooterNamesTheKeyboardAndItsStatus() {
         QTRY_VERIFY(!m_controller->deviceName().isEmpty());
         QObject *label = child("deviceLabel");

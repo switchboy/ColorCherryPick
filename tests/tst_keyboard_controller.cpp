@@ -549,6 +549,97 @@ private slots:
         m_fake.load()->setDevicePresent(true);
         QTRY_COMPARE(spy.count(), 2);
     }
+    // --- the one-time confirmation before the first per-key write on an unverified model -------------
+    void anUnverifiedModelAsksBeforeTheFirstPerKeyWriteAndSendsNothingYet() {
+        m_pid = 0x00B7;
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.deviceStatus(), QString("not verified"));
+        QSignalSpy asked(&c, &KeyboardController::confirmationNeeded);
+        PerKeyEditor editor;
+        editor.fill(Qt::red);
+        c.applyPerKey(&editor);
+        QCOMPARE(asked.count(), 1);
+        QCOMPARE(asked.at(0).at(0).toString(), QString("MX BOARD 8.0 TKL RGB"));
+        QTest::qWait(50);
+        QVERIFY(m_fake.load()->frames().empty());
+    }
+    void confirmingSendsTheWaitingPictureAndRemembersTheModel() {
+        m_pid = 0x00B7;
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.deviceStatus(), QString("not verified"));
+        QSignalSpy confirmed(&c, &KeyboardController::modelConfirmed);
+        PerKeyEditor editor;
+        editor.fill(Qt::red);
+        c.applyPerKey(&editor);
+        c.confirmUnverified();
+        QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
+        QCOMPARE(confirmed.count(), 1);
+        QCOMPARE(confirmed.at(0).at(0).toInt(), 0x00B7);
+        QSignalSpy asked(&c, &KeyboardController::confirmationNeeded);
+        QTRY_VERIFY(!c.busy());
+        c.applyPerKey(&editor); // the second time goes straight through
+        QCOMPARE(asked.count(), 0);
+        QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(2));
+    }
+    void decliningDropsThePictureAndAsksAgainNextTime() {
+        m_pid = 0x00B7;
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.deviceStatus(), QString("not verified"));
+        PerKeyEditor editor;
+        editor.fill(Qt::red);
+        c.applyPerKey(&editor);
+        c.declineUnverified();
+        c.confirmUnverified(); // nothing is waiting any more
+        QTest::qWait(50);
+        QVERIFY(m_fake.load()->frames().empty());
+        QSignalSpy asked(&c, &KeyboardController::confirmationNeeded);
+        c.applyPerKey(&editor);
+        QCOMPARE(asked.count(), 1);
+    }
+    void aModelConfirmedEarlierDoesNotAskAgain() {
+        m_pid = 0x00B7;
+        KeyboardController c(factory(), 0);
+        c.setConfirmedModels({0x00B7});
+        QTRY_COMPARE(c.deviceStatus(), QString("not verified"));
+        QSignalSpy asked(&c, &KeyboardController::confirmationNeeded);
+        PerKeyEditor editor;
+        editor.fill(Qt::red);
+        c.applyPerKey(&editor);
+        QCOMPARE(asked.count(), 0);
+        QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
+    }
+    void verifiedModelsAndEffectsNeverAsk() {
+        KeyboardController v(factory(), 0); // 00c4, verified
+        QSignalSpy askedV(&v, &KeyboardController::confirmationNeeded);
+        QTRY_COMPARE(v.deviceStatus(), QString("verified"));
+        PerKeyEditor editor;
+        editor.fill(Qt::red);
+        v.applyPerKey(&editor);
+        QCOMPARE(askedV.count(), 0);
+        QTRY_VERIFY(!v.busy());
+
+        m_pid = 0x00B7;
+        KeyboardController u(factory(), 0);
+        QTRY_COMPARE(u.deviceStatus(), QString("not verified"));
+        QSignalSpy askedU(&u, &KeyboardController::confirmationNeeded);
+        u.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2); // the keyboard's own effects are fine
+        QCOMPARE(askedU.count(), 0);
+    }
+    void aWaitingPictureIsDroppedWhenTheKeyboardGoesAway() {
+        m_pid = 0x00B7;
+        KeyboardController c(factory(), 20);
+        QTRY_COMPARE(c.deviceStatus(), QString("not verified"));
+        PerKeyEditor editor;
+        editor.fill(Qt::red);
+        c.applyPerKey(&editor);
+        m_fake.load()->setDevicePresent(false);
+        QTRY_VERIFY(!c.connected());
+        m_fake.load()->setDevicePresent(true);
+        QTRY_VERIFY(c.connected());
+        c.confirmUnverified(); // the question belonged to the old connection
+        QTest::qWait(50);
+        QVERIFY(m_fake.load()->frames().empty());
+    }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());
