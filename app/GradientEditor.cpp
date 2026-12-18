@@ -74,9 +74,15 @@ void GradientEditor::setStopColor(int index, const QColor &color) {
     emit stopsChanged();
 }
 
+void GradientEditor::setLayout(const DrawnLayout &layout) {
+    m_layout = layout;
+    m_result.setLayout(layout);
+    recompute();
+}
+
 void GradientEditor::recompute() {
     KeyColors colors;
-    applyGradient(m_gradient, colors);
+    applyGradient(m_gradient, colors, m_layout);
     m_result.setColors(colors);
 }
 

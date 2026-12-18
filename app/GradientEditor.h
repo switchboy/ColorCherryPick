@@ -33,6 +33,7 @@ public:
     PerKeyEditor *result() { return &m_result; }
 
     void setAngle(double degrees);
+    void setLayout(const DrawnLayout &layout); // the gradient spans, and colours, only the keys the keyboard has
 
     Q_INVOKABLE int addStop();            // index of the new stop, or -1 when there are six
     Q_INVOKABLE bool removeStop(int index);
@@ -44,6 +45,7 @@ signals:
     void angleChanged();
 
 private:
+    DrawnLayout m_layout = fallbackLayout();
     void recompute();
 
     Gradient m_gradient;

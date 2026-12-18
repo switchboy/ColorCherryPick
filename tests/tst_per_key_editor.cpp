@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "app/PerKeyEditor.h"
+#include "core/Layout.h"
 
 using namespace ccp;
 
@@ -12,6 +13,18 @@ int indexOfHid(std::uint8_t hid) { return int(*previewKeyIndexByHid(hid)); }
 class TstPerKeyEditor : public QObject {
     Q_OBJECT
 private slots:
+    void aLayoutWithoutSomeKeysStopsSendingThem() {
+        PerKeyEditor e;
+        e.fill(Qt::red);
+        const std::size_t before = [&] { int n = 0; for (const Rgb &c : e.frameResult().frame) n += (c == Rgb{}) ? 0 : 1; return n; }();
+        DrawnLayout l = fallbackLayout();
+        l.visible[*previewKeyIndexByHid(0x1A)] = false; // W
+        e.setLayout(l);
+        int after = 0;
+        for (const Rgb &c : e.frameResult().frame) after += (c == Rgb{}) ? 0 : 1;
+        QCOMPARE(std::size_t(after), before - 1);
+        QVERIFY(e.canApply());
+    }
     void startsAllOffWithOneColourPerKey() {
         PerKeyEditor e;
         QCOMPARE(e.colors().size(), int(previewKeys().size()));

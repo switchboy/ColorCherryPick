@@ -8,6 +8,7 @@
 
 #include <vector>
 
+#include "core/Layout.h"
 #include "core/PreviewAnimation.h"
 
 namespace ccp {
@@ -25,8 +26,11 @@ class PreviewAnimator : public QObject {
     Q_PROPERTY(int speed READ speed WRITE setSpeed NOTIFY paramsChanged)
     Q_PROPERTY(int brightness READ brightness WRITE setBrightness NOTIFY paramsChanged)
     Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
-    Q_PROPERTY(double width READ width CONSTANT)
-    Q_PROPERTY(double height READ height CONSTANT)
+    Q_PROPERTY(double width READ width NOTIFY layoutChanged)   // the box around the visible keys
+    Q_PROPERTY(double height READ height NOTIFY layoutChanged)
+    Q_PROPERTY(double offsetX READ offsetX NOTIFY layoutChanged)
+    Q_PROPERTY(double offsetY READ offsetY NOTIFY layoutChanged)
+    Q_PROPERTY(QVariantList visibleKeys READ visibleKeys NOTIFY layoutChanged) // one bool per key
 
 public:
     // intervalMs: animation frame period. demoDelayMs: quiet time after a change before the
@@ -42,8 +46,13 @@ public:
     int speed() const { return static_cast<int>(m_params.speed); }
     int brightness() const { return static_cast<int>(m_brightness); }
     bool running() const { return m_timer.isActive(); }
-    double width() const { return kPreviewWidth; }
-    double height() const { return kPreviewHeight; }
+    double width() const { return m_params.bounds.width(); }
+    double height() const { return m_params.bounds.height(); }
+    double offsetX() const { return m_params.bounds.minX; }
+    double offsetY() const { return m_params.bounds.minY; }
+    QVariantList visibleKeys() const { return m_visible; }
+    // Which keys exist on the connected keyboard: hidden ones are not drawn and the effects fit the visible box.
+    void setLayout(const DrawnLayout &layout);
     int demoCount() const { return m_demoCount; } // automatic presses so far (for tests)
 
     void setMode(int mode);
@@ -63,6 +72,7 @@ signals:
     void colorsChanged();
     void paramsChanged();
     void runningChanged();
+    void layoutChanged();
 
 private:
     void scheduleDemo(int delayMs);
@@ -78,6 +88,8 @@ private:
     QElapsedTimer m_clock;
     QVariantList m_keys;
     QVariantList m_colors;
+    QVariantList m_visible;
+    std::vector<bool> m_visibleFlags;
     PreviewParams m_params;
     proto::Brightness m_brightness = proto::Brightness::Medium;
     std::vector<PreviewPress> m_presses;

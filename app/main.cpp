@@ -71,6 +71,14 @@ int main(int argc, char *argv[]) {
     const ccp::StartValues start = ccp::startValuesFrom(saved, catalog, modeIndex, parser.isSet(perKeyOpt));
     if (saved.frame) editor.restore(saved.frame->frame, saved.frame->brightness);
 
+    // Every picture follows the keys the connected keyboard has.
+    QObject::connect(&controller, &ccp::KeyboardController::layoutChanged, &app,
+                     [&](const ccp::DrawnLayout &layout) {
+                         animator.setLayout(layout);
+                         editor.setLayout(layout);
+                         gradient.setLayout(layout);
+                     });
+
     QQmlApplicationEngine engine;
 
     // The KDE style follows the Breeze theme and light/dark palette. Respect an

@@ -2,12 +2,25 @@
 
 #include "app/EffectCatalog.h"
 #include "app/PreviewAnimator.h"
+#include "core/Layout.h"
 
 using namespace ccp;
 
 class TstPreviewAnimator : public QObject {
     Q_OBJECT
 private slots:
+    void aSmallerLayoutShrinksTheBoxAndBlanksHiddenKeys() {
+        PreviewAnimator a;
+        QCOMPARE(a.width(), kPreviewWidth);
+        DrawnLayout l = fallbackLayout();
+        l.visible[0] = false;
+        l.bounds = LayoutBounds{0, 0, 18.25, kPreviewHeight};
+        a.setLayout(l);
+        QCOMPARE(a.width(), 18.25);
+        QCOMPARE(a.visibleKeys().at(0).toBool(), false);
+        QCOMPARE(a.visibleKeys().at(1).toBool(), true);
+        QCOMPARE(a.colors().at(0).value<QColor>(), QColor::fromRgbF(0, 0, 0));
+    }
     void exposesOneColourPerKey() {
         PreviewAnimator a;
         QCOMPARE(a.keys().size(), int(previewKeys().size()));

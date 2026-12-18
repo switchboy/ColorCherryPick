@@ -9,6 +9,9 @@ Item {
     required property var colors      // one colour per key
     required property real unitsWide
     required property real unitsHigh
+    property real offsetX: 0           // top left of the box around the visible keys
+    property real offsetY: 0
+    property var visibleKeys: []       // one bool per key; empty = all drawn
     signal keyPressed(int index, int button) // button: Qt.LeftButton or Qt.RightButton
 
     readonly property real unit: width / (unitsWide + 0.6)
@@ -53,8 +56,9 @@ Item {
                 readonly property var geometry: root.keys[index]
                 readonly property color lit: root.colors[index]
 
-                x: (geometry.x - geometry.w / 2) * root.unit + root.gap / 2
-                y: (geometry.y - geometry.h / 2) * root.unit + root.gap / 2
+                visible: root.visibleKeys.length === 0 || root.visibleKeys[index] === true
+                x: (geometry.x - geometry.w / 2 - root.offsetX) * root.unit + root.gap / 2
+                y: (geometry.y - geometry.h / 2 - root.offsetY) * root.unit + root.gap / 2
                 width: geometry.w * root.unit - root.gap
                 height: geometry.h * root.unit - root.gap
                 radius: root.unit * 0.12

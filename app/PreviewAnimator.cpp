@@ -17,6 +17,8 @@ PreviewAnimator::PreviewAnimator(int intervalMs, int demoDelayMs, int demoGapMs,
         map["h"] = k.h;
         m_keys.append(map);
     }
+    m_visibleFlags.assign(previewKeys().size(), true);
+    for (std::size_t i = 0; i < previewKeys().size(); ++i) m_visible.append(true);
     m_clock.start();
     m_timer.setInterval(intervalMs);
     connect(&m_timer, &QTimer::timeout, this, &PreviewAnimator::tick);
@@ -27,6 +29,19 @@ PreviewAnimator::PreviewAnimator(int intervalMs, int demoDelayMs, int demoGapMs,
 
 QColor PreviewAnimator::color() const {
     return QColor(m_params.color.r, m_params.color.g, m_params.color.b);
+}
+
+void PreviewAnimator::setLayout(const DrawnLayout &layout) {
+    m_params.bounds = layout.bounds;
+    m_visible.clear();
+    m_visibleFlags.assign(previewKeys().size(), false);
+    for (std::size_t i = 0; i < previewKeys().size(); ++i) {
+        m_visibleFlags[i] = layout.isVisible(i);
+        m_visible.append(bool(m_visibleFlags[i]));
+    }
+    m_presses.clear();
+    emit layoutChanged();
+    tick();
 }
 
 void PreviewAnimator::setMode(int mode) {
@@ -103,7 +118,7 @@ void PreviewAnimator::runDemo() {
     press(static_cast<int>(previewDemoKeyIndex()));
     ++m_demoCount;
     // Replay once this round has finished, for as long as the mode stays reactive.
-    const double seconds = previewPressLifetime(m_params.mode, m_params.speed);
+    const double seconds = previewPressLifetime(m_params.mode, m_params.speed, m_params.bounds);
     m_demoTimer.start(static_cast<int>(seconds * 1000.0) + m_demoGapMs);
 }
 
@@ -119,7 +134,7 @@ void PreviewAnimator::press(int index) {
 void PreviewAnimator::tick() {
     const double t = now();
 
-    const double life = previewPressLifetime(m_params.mode, m_params.speed);
+    const double life = previewPressLifetime(m_params.mode, m_params.speed, m_params.bounds);
     m_presses.erase(std::remove_if(m_presses.begin(), m_presses.end(),
                                    [&](const PreviewPress &p) { return t - p.time > life + 0.5; }),
                     m_presses.end());
@@ -127,8 +142,9 @@ void PreviewAnimator::tick() {
     const double factor = previewBrightnessFactor(m_brightness);
     QVariantList colors;
     colors.reserve(m_keys.size());
-    for (const PreviewKey &k : previewKeys()) {
-        const Rgb c = previewKeyColor(m_params, k, t, m_presses);
+    for (std::size_t i = 0; i < previewKeys().size(); ++i) {
+        const PreviewKey &k = previewKeys()[i];
+        const Rgb c = m_visibleFlags[i] ? previewKeyColor(m_params, k, t, m_presses) : Rgb{};
         colors.append(QColor::fromRgbF(c.r / 255.0 * factor, c.g / 255.0 * factor, c.b / 255.0 * factor));
     }
     // A solid colour, or a reactive effect nobody has triggered, looks the same every frame:

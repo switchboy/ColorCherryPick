@@ -29,6 +29,11 @@ QString PerKeyEditor::applyBlockedReason() const {
     return tr("These keys have no lighting slot on this keyboard and cannot be sent: %1").arg(names.join(", "));
 }
 
+void PerKeyEditor::setLayout(const DrawnLayout &layout) {
+    m_layout = layout;
+    emit colorsChanged(); // canApply and the blocked reason depend on the visible keys
+}
+
 void PerKeyEditor::setBrightness(int brightness) {
     const auto b = static_cast<proto::Brightness>(std::clamp(brightness, 0, 4));
     if (m_brightness == b) return;
@@ -75,7 +80,7 @@ void PerKeyEditor::copyFrom(PerKeyEditor *other) {
 }
 
 void PerKeyEditor::restore(const proto::Frame &frame, proto::Brightness brightness) {
-    m_colors = keyColorsFromFrame(frame, m_slots);
+    m_colors = m_layout ? keyColorsFromFrame(frame, *m_layout) : keyColorsFromFrame(frame, m_slots);
     setBrightness(static_cast<int>(brightness));
     refresh();
 }

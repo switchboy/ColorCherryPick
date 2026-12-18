@@ -3,6 +3,7 @@
 #include <QMetaObject>
 
 #include "app/PerKeyEditor.h"
+#include "core/Layout.h"
 #include "core/ModeInfo.h"
 #include "core/Models.h"
 
@@ -22,6 +23,7 @@ public slots:
         if (!m_backend) return fail();
         const Status s = m_backend->open();
         if (s.ok()) announceDevice();
+        else m_layoutPid = -1;
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -57,6 +59,7 @@ public slots:
         m_backend->close();
         const Status s = m_backend->open();
         if (s.ok()) announceDevice();
+        else m_layoutPid = -1; // gone: read the table again when a keyboard comes back
         emit probed(m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -67,10 +70,26 @@ signals:
     void probed(bool connected, const QString &message);
     void refused(const QString &reason);          // the model is not one we may write to: nothing was sent
     void deviceSeen(int vendorId, int productId);
+    void layoutRead(const ccp::DrawnLayout &layout);
 
 private:
     void announceDevice() {
-        if (const auto d = m_backend->device()) emit deviceSeen(d->vendorId, d->productId);
+        const auto d = m_backend->device();
+        if (!d) return;
+        emit deviceSeen(d->vendorId, d->productId);
+        readLayoutOnce(*d);
+    }
+    // Once per connection: ask the keyboard which keys it has (read-only), but only a model we may use at all.
+    // Whatever goes wrong, the app keeps working with the full 00c4 drawing.
+    void readLayoutOnce(const DeviceInfo &d) {
+        if (m_layoutPid == d.productId) return;
+        m_layoutPid = d.productId;
+        DrawnLayout layout = fallbackLayout();
+        if (!writeBlockReason(d.productId)) {
+            KeyTable table;
+            if (m_backend->readKeyTable(table).ok()) layout = layoutFromKeyTable(table, d.productId);
+        }
+        emit layoutRead(layout);
     }
     // Lighting is only ever written to supported models, never to a board in service mode.
     bool refuse() {
@@ -87,12 +106,14 @@ private:
 
     KeyboardController::BackendFactory m_factory;
     std::unique_ptr<KeyboardBackend> m_backend;
+    int m_layoutPid = -1; // product id whose key table was read on this connection
 };
 
 KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalMs, QObject *parent)
     : QObject(parent), m_worker(new BackendWorker(std::move(factory))) {
     qRegisterMetaType<ccp::proto::Effect>("ccp::proto::Effect");
     qRegisterMetaType<ccp::FrameRequest>("ccp::FrameRequest");
+    qRegisterMetaType<ccp::DrawnLayout>("ccp::DrawnLayout");
     m_worker->moveToThread(&m_thread);
     connect(this, &KeyboardController::requestConnect, m_worker, &BackendWorker::connectDevice);
     connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyEffect);
@@ -102,6 +123,7 @@ KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalM
     connect(m_worker, &BackendWorker::probed, this, &KeyboardController::onProbed);
     connect(m_worker, &BackendWorker::refused, this, &KeyboardController::onRefused);
     connect(m_worker, &BackendWorker::deviceSeen, this, &KeyboardController::onDeviceSeen);
+    connect(m_worker, &BackendWorker::layoutRead, this, &KeyboardController::onLayoutRead);
     m_thread.start();
 
     if (pollIntervalMs > 0) {

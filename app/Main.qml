@@ -144,6 +144,9 @@ ApplicationWindow {
                                      : (root.perKey ? root.editor.colors : root.animator.colors)
             unitsWide: root.animator.width
             unitsHigh: root.animator.height
+            offsetX: root.animator.offsetX
+            offsetY: root.animator.offsetY
+            visibleKeys: root.animator.visibleKeys
             onKeyPressed: (index, button) => {
                 // Left click paints with the brush, right click with the base colour (an eraser
                 // back to the base). In the effects tab any click is a simulated key press.

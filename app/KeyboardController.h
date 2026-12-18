@@ -13,6 +13,7 @@
 
 #include "app/PerKeyEditor.h"
 #include "backend/KeyboardBackend.h"
+#include "core/Layout.h"
 #include "core/Protocol.h"
 
 namespace ccp {
@@ -25,6 +26,7 @@ struct FrameRequest {
 
 Q_DECLARE_METATYPE(ccp::proto::Effect)
 Q_DECLARE_METATYPE(ccp::FrameRequest)
+Q_DECLARE_METATYPE(ccp::DrawnLayout)
 
 namespace ccp {
 
@@ -86,6 +88,9 @@ signals:
     void problemChanged();
     void canRetryChanged();
     void deviceChanged();
+    // The keys this keyboard has, derived from its own key table once per connection (or the full 00c4 drawing when
+    // it cannot be read). Editors and previews follow it.
+    void layoutChanged(const ccp::DrawnLayout &layout);
     // A write the keyboard accepted, so listeners (the app's state store) may remember it.
     void effectApplied(const ccp::proto::Effect &effect);
     void frameApplied(const ccp::FrameRequest &request);
@@ -101,6 +106,7 @@ private slots:
     void onProbed(bool connected, const QString &message);
     void onRefused(const QString &reason);
     void onDeviceSeen(int vendorId, int productId);
+    void onLayoutRead(const ccp::DrawnLayout &layout) { emit layoutChanged(layout); }
     void pollTick();
 
 private:

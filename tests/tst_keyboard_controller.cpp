@@ -6,6 +6,7 @@
 #include "app/KeyboardController.h"
 #include "app/PerKeyEditor.h"
 #include "backend/FakeBackend.h"
+#include "tests/Capture00c4.h"
 
 using namespace ccp;
 
@@ -24,19 +25,21 @@ class TstKeyboardController : public QObject {
     std::atomic<FakeBackend *> m_fake{nullptr};
     std::atomic<bool> m_present{true};
     std::atomic<int> m_pid{0x00C4}; // the product id the fake keyboard reports
+    std::atomic<bool> m_withTable{false}; // does the fake keyboard answer the key table query?
 
     KeyboardController::BackendFactory factory() {
         return [this] {
             auto fake = std::make_unique<FakeBackend>();
             fake->setDevicePresent(m_present);
             fake->setDevice({0x046a, static_cast<std::uint16_t>(m_pid.load())});
+            if (m_withTable) fake->setKeyTable(*parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4));
             m_fake = fake.get();
             return fake;
         };
     }
 
 private slots:
-    void init() { m_fake = nullptr; m_present = true; m_pid = 0x00C4; }
+    void init() { m_fake = nullptr; m_present = true; m_pid = 0x00C4; m_withTable = false; }
 
     void connectsOnStartup() {
         KeyboardController c(factory(), 0);
@@ -509,6 +512,42 @@ private slots:
         m_fake.load()->setDevicePresent(false);
         QTRY_VERIFY(!c.connected());
         QTRY_VERIFY(c.deviceName().isEmpty());
+    }
+    // --- the layout follows the keyboard's own table ----------------------------------------------
+    void theLayoutIsReadFromTheKeyboardOncePerConnection() {
+        m_withTable = true;
+        KeyboardController c(factory(), 20);
+        QSignalSpy spy(&c, &KeyboardController::layoutChanged);
+        QTRY_VERIFY(spy.count() >= 1);
+        QTest::qWait(150); // several polls later it must still have been read only once
+        QCOMPARE(spy.count(), 1);
+        const auto layout = spy.at(0).at(0).value<DrawnLayout>();
+        QVERIFY(layout.fromKeyboard);
+        QCOMPARE(layout.hiddenKeys, std::size_t(0));
+    }
+    void aKeyboardThatCannotBeReadGivesTheFullDrawing() {
+        KeyboardController c(factory(), 0); // the fake has no table
+        QSignalSpy spy(&c, &KeyboardController::layoutChanged);
+        QTRY_VERIFY(spy.count() >= 1);
+        QVERIFY(!spy.at(0).at(0).value<DrawnLayout>().fromKeyboard);
+    }
+    void anUnsupportedModelsKeyTableIsNeverQueried() {
+        m_withTable = true;
+        m_pid = 0x0077; // no backlight
+        KeyboardController c(factory(), 0);
+        QSignalSpy spy(&c, &KeyboardController::layoutChanged);
+        QTRY_VERIFY(spy.count() >= 1);
+        QVERIFY(!spy.at(0).at(0).value<DrawnLayout>().fromKeyboard);
+    }
+    void theLayoutIsReadAgainAfterTheKeyboardCameBack() {
+        m_withTable = true;
+        KeyboardController c(factory(), 20);
+        QSignalSpy spy(&c, &KeyboardController::layoutChanged);
+        QTRY_VERIFY(spy.count() >= 1);
+        m_fake.load()->setDevicePresent(false);
+        QTRY_VERIFY(!c.connected());
+        m_fake.load()->setDevicePresent(true);
+        QTRY_COMPARE(spy.count(), 2);
     }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);

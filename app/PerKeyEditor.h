@@ -5,7 +5,10 @@
 #include <QString>
 #include <QVariantList>
 
+#include <optional>
+
 #include "core/KeySlots.h"
+#include "core/Layout.h"
 #include "core/PerKeyColors.h"
 
 namespace ccp {
@@ -30,10 +33,14 @@ public:
     QString applyBlockedReason() const;
 
     // What would be sent: the 126-slot frame and the brightness.
-    FrameResult frameResult() const { return buildFrame(m_colors, m_slots); }
+    FrameResult frameResult() const { return m_layout ? buildFrame(m_colors, *m_layout) : buildFrame(m_colors, m_slots); }
     proto::Brightness frameBrightness() const { return m_brightness; }
 
     void setBrightness(int brightness);
+
+    // The keys this keyboard has and their slots. Until one is set, the full drawing with the slot map is used.
+    // Colours stay where they are (key indices never change); hidden keys are no longer sent.
+    void setLayout(const DrawnLayout &layout);
 
     // `index` is a position in the drawing's key list (PreviewAnimator::keys).
     Q_INVOKABLE void paint(int index, const QColor &color);
@@ -59,6 +66,7 @@ private:
 
     KeyColors m_colors;
     SlotMap m_slots;
+    std::optional<DrawnLayout> m_layout;
     proto::Brightness m_brightness = proto::Brightness::High;
     QVariantList m_display;
 };
