@@ -31,7 +31,7 @@ std::vector<std::vector<Spec>> rows() {
          K("F5", 0x3E, 1, 0.5), K("F6", 0x3F), K("F7", 0x40), K("F8", 0x41),
          K("F9", 0x42, 1, 0.5), K("F10", 0x43), K("F11", 0x44), K("F12", 0x45),
          K("PrtSc", 0x46, 1, 0.25), K("ScrLk", 0x47), K("Pause", 0x48),
-         S("Calc", 47, 1, 0.25), S("Prev", 108), S("PlayPause", 114), S("Next", 120)},
+         S("Calc", 102, 1, 0.25), S("Prev", 108), S("PlayPause", 114), S("Next", 120)},
         // row 1: numbers, Backspace, Ins Home PgUp, NumLk / * -
         {K("`", 0x35), K("1", 0x1E), K("2", 0x1F), K("3", 0x20), K("4", 0x21), K("5", 0x22),
          K("6", 0x23), K("7", 0x24), K("8", 0x25), K("9", 0x26), K("0", 0x27), K("-", 0x2D),

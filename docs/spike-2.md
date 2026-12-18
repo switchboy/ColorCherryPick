@@ -42,19 +42,29 @@ the keyboard was put back on static green with `applyEffect`, which replaces the
 |---|---|---|---|
 | 1 | 14 9 15 21, red | W A S D | exactly W A S D, rest dark |
 | A | 89 94 95 101 green; 0 and 124 blue; 41 white | arrows; Esc and numpad Enter; space bar | all as expected, nothing else lit |
-| B | 47 yellow; 71 magenta; 6 cyan; 102 orange | RWin; (a0 01 00); (a0 03 00); special | **calculator key** (above NumLock); **Fn key** (next to Right Alt); **Cherry key** (between Esc and F1); nothing |
+| B | 47 yellow; 71 magenta; 6 cyan; 102 orange | RWin; (a0 01 00); (a0 03 00); special | three keys lit: a calculator key, the Fn key, the Cherry key. **Misattributed at the time**: the calculator key was matched to the yellow label, but it was lit by slot 102 (orange); see the correction below |
 | C | 108 pink; 114 lime; 120 purple; 10 35 53 59 75 76 87 123 white | media keys?; ISO/JIS | Previous (above `/`), Play/Pause (above `*`), Next (above `-`) on the numpad; **no white at all** |
 
 (The owner's report called the first colour "purple"; read as pink because pink, lime, purple were lit in that order.)
 
 Conclusions:
 - The keyboard's key table is a correct map from slot to key for every key tested (11 typing keys across both ends of the matrix).
-- Real keys that our drawing lacked: **Cherry key** (slot 6), **Calculator** (slot 47, listed as RWin in the table but it is the
-  calculator key above NumLock), **Previous / Play-Pause / Next** (slots 108, 114, 120, above `/ * -`).
-- The key next to Right Alt is **Fn** (slot 71), not RWin. The matrix position of slot 47 (column 7, row 5) is NOT where the key is, so
-  slot -> screen position must come from the key identity, never from column and row.
+- Real keys that our drawing lacked: **Cherry key** (slot 6), **Calculator** (slot 102, see the correction below),
+  **Previous / Play-Pause / Next** (slots 108, 114, 120, above `/ * -`).
+- The key next to Right Alt is **Fn** (slot 71), not RWin.
 - No LED at the ISO/JIS slots 10 35 53 59 75 76 87 123, nor at 102.
 - Writes: per-key frames work. They write keyboard memory, as the vendor tool does, so the UI sends one per Apply.
+
+## Correction: the calculator key is slot 102, slot 47 has no LED (found through the app)
+The owner reported that the calculator key did not light when painted in the app. Single-slot frames then showed
+that slot 47 lit **nothing** in red, in green or in yellow, while **slot 102 alone in red lit the calculator key**.
+What went wrong in S2b: frame B lit four slots at once; three keys lit; the calculator key (really slot 102, orange)
+was matched by eye to the yellow label of slot 47, and "orange: not found" was recorded. The tests then encoded the
+wrong conclusion. Lessons: (1) test one slot at a time when the question is "which slot is this key"; (2) the table
+already contained the answer: slot 102 is `30 92 01`, flags 0x30 (consumer page) and usage 0x0192 = Calculator,
+like the media keys (`b6` Previous, `cd` Play/Pause, `b5` Next); (3) the matrix position of slot 102
+(column 17, row 0) IS where the key is, so the earlier remark that matrix positions are not physical was wrong.
+Slot 47 is listed as RWin, there is no such key, and it has no LED.
 
 ## Verified later through the app (owner, 2026-12-18)
 - Per-key Apply from the app is a 1:1 copy of the on-screen picture to the keyboard.

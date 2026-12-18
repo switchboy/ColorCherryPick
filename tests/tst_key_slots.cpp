@@ -32,8 +32,11 @@ private slots:
     }
     void slotsWithoutAnLedAreNeverUsed() {
         // Seen on the real keyboard (docs/spike-2.md): index 0xff in the key-index table, or no light at all.
+        // Slot 47 is listed as RWin by the table but lit nothing when driven alone (yellow, red and green
+        // were tried); the calculator key is slot 102, which lit red when driven alone.
         const std::set<std::size_t> noLed = {23, 29, 88, 93, 99, 100, 107, 125, // no key
-                                             10, 35, 53, 59, 75, 76, 87, 123, 102}; // ISO/JIS, nothing lit
+                                             10, 35, 53, 59, 75, 76, 87, 123,   // ISO/JIS, nothing lit
+                                             47};                               // table says RWin, no LED
         for (const PreviewKey &k : previewKeys())
             QVERIFY2(noLed.count(*keySlot(k)) == 0, k.name);
     }
@@ -43,13 +46,22 @@ private slots:
             {"W", 14}, {"A", 9}, {"S", 15}, {"D", 21},
             {"Left", 89}, {"Up", 94}, {"Down", 95}, {"Right", 101},
             {"Esc", 0}, {"KPEnter", 124}, {"Space", 41},
-            {"Cherry", 6}, {"Fn", 71}, {"Calc", 47},
+            {"Cherry", 6}, {"Fn", 71}, {"Calc", 102},
             {"Prev", 108}, {"PlayPause", 114}, {"Next", 120},
         };
         for (const auto &c : confirmed) QCOMPARE(slotOf(c.name), c.slot);
     }
     void theKeyNextToRightAltIsFnNotRWin() {
         QVERIFY(!previewKeyIndexByHid(0xE7).has_value()); // there is no RWin key on this keyboard
+    }
+    void consumerKeysAreIdentifiedByTheirKeymapEntries() {
+        // The keyboard's own table marks these slots with flags 0x30 and a consumer-page usage in
+        // (modifier, code): 0x0192 Calculator, 0xB6 Previous, 0xCD Play/Pause, 0xB5 Next. That is how
+        // slot 102 was recognised as the calculator key after slot 47 turned out to have no LED.
+        QCOMPARE(slotOf("Calc"), std::size_t(102));
+        QCOMPARE(slotOf("Prev"), std::size_t(108));
+        QCOMPARE(slotOf("PlayPause"), std::size_t(114));
+        QCOMPARE(slotOf("Next"), std::size_t(120));
     }
     void specialKeysSitWhereTheOwnerSawThem() {
         // Calculator above NumLock; Previous, Play/Pause, Next above / * -.

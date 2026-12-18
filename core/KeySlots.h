@@ -1,8 +1,8 @@
 #pragma once
 
 // Which lighting slot belongs to which key of the drawing, for the CHERRY MX BOARD 2.0S FL RGB
-// (046a:00c4). Slots are positions 0..125 of the keyboard's own 21 x 6 matrix; do not derive screen
-// positions from them (the calculator key's slot is not where the key sits).
+// (046a:00c4). Slots are positions 0..125 of the keyboard's own 21 x 6 matrix. Screen positions come
+// from our drawing, not from the matrix.
 
 #include <optional>
 
