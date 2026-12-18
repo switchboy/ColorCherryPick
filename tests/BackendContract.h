@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "backend/KeyboardBackend.h"
+#include "core/KeyTable.h"
 
 namespace ccp::contract {
 
@@ -79,6 +80,12 @@ inline void customModeIsRejectedByApplyEffect(const Factory &make) {
     e.mode = proto::Mode::Custom;
     QCOMPARE(b->applyEffect(e).code(), ErrorCode::InvalidArgument);
     QVERIFY(b->isOpen()); // a bad request must not drop the connection
+}
+
+inline void readKeyTableBeforeOpenIsNotConnected(const Factory &make) {
+    auto b = make();
+    KeyTable table;
+    QCOMPARE(b->readKeyTable(table).code(), ErrorCode::NotConnected);
 }
 
 } // namespace ccp::contract

@@ -39,4 +39,11 @@ Status FakeBackend::applyFrame(const proto::Frame &frame, proto::Brightness brig
     return Status::success();
 }
 
+Status FakeBackend::readKeyTable(KeyTable &out) {
+    if (Status s = checkWritable(); !s.ok()) return s;
+    if (!m_keyTable) return Status::failure(ErrorCode::Unsupported, "fake: no key table configured");
+    out = *m_keyTable;
+    return Status::success();
+}
+
 } // namespace ccp

@@ -21,9 +21,11 @@ public:
     bool isOpen() const override { return m_open; }
     Status applyEffect(const proto::Effect &effect) override;
     Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) override;
+    Status readKeyTable(KeyTable &out) override;
 
     // Test controls.
     void setDevicePresent(bool present) { m_present = present; }
+    void setKeyTable(const KeyTable &table) { m_keyTable = table; }
     void failNextApply(ErrorCode code) { m_nextApplyFailure = code; }
     const std::vector<proto::Effect> &applied() const { return m_applied; }
     const std::vector<AppliedFrame> &frames() const { return m_frames; }
@@ -33,6 +35,7 @@ private:
     std::atomic<bool> m_present{true}; // tests flip it from another thread
     std::optional<ErrorCode> m_nextApplyFailure;
     Status checkWritable();
+    std::optional<KeyTable> m_keyTable;
     std::vector<proto::Effect> m_applied;
     std::vector<AppliedFrame> m_frames;
 };

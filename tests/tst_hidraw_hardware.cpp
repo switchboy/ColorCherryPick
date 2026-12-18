@@ -7,6 +7,7 @@
 
 #include "backend/HidrawBackend.h"
 #include "tests/BackendContract.h"
+#include "tests/Capture00c4.h"
 
 using namespace ccp;
 
@@ -28,7 +29,26 @@ private slots:
     void contract_reopen() { contract::canReopenAfterClose(make); }
     void contract_writesBeforeOpen() { contract::writesBeforeOpenAreNotConnected(make); }
     void contract_customRejected() { contract::customModeIsRejectedByApplyEffect(make); }
+    void contract_readKeyTableBeforeOpen() { contract::readKeyTableBeforeOpenIsNotConnected(make); }
 
+    // Read-only: safe on any Cherry keyboard of this family.
+    void readKeyTableOfTheRealKeyboard() {
+        HidrawBackend b;
+        QVERIFY(b.open().ok());
+        KeyTable t;
+        const Status s = b.readKeyTable(t);
+        QVERIFY2(s.ok(), s.message().c_str());
+        int keys = 0;
+        for (std::size_t i = 0; i < proto::kKeySlots; ++i) keys += t.hasKey(i) ? 1 : 0;
+        QVERIFY2(keys > 20, "a keyboard with fewer than 20 keys?");
+        const KeyTable known = *parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4);
+        if (t.info != known.info) QSKIP("not the 00c4 the golden data was captured on");
+        for (std::size_t i = 0; i < proto::kKeySlots; ++i) {
+            QCOMPARE(t.entries[i].flags, known.entries[i].flags);
+            QCOMPARE(t.entries[i].code, known.entries[i].code);
+            QCOMPARE(t.entries[i].index, known.entries[i].index);
+        }
+    }
     void allBrightnessLevelsAccepted() {
         HidrawBackend b;
         QVERIFY(b.open().ok());

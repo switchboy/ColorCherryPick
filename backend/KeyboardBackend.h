@@ -9,6 +9,7 @@
 #include <string>
 #include <utility>
 
+#include "core/KeyTable.h"
 #include "core/Protocol.h"
 #include "core/Rgb.h"
 
@@ -23,6 +24,7 @@ enum class ErrorCode {
     Timeout,          // device did not answer in time; the backend is closed afterwards
     ProtocolError,    // device answered, but with an invalid or unexpected report
     InvalidArgument,  // request cannot be sent (for example Mode::Custom via applyEffect)
+    Unsupported,      // this backend or device cannot do that
 };
 
 class Status {
@@ -66,6 +68,10 @@ public:
     // Sets one colour per key. WRITES KEYBOARD MEMORY: call once per user action,
     // never at animation rate. Same error behaviour as applyEffect.
     virtual Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) = 0;
+
+    // READ-ONLY. Asks the keyboard for its own key table (which key belongs to which lighting slot) with the
+    // vendor tool's "fetch device info" queries. Writes no colour data and changes no settings.
+    virtual Status readKeyTable(KeyTable &out) = 0;
 
     // Convenience for the common case. Not virtual.
     Status applyStatic(Rgb color, proto::Brightness brightness) {

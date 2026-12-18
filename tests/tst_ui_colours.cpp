@@ -69,7 +69,7 @@ class TstUiColours : public QObject {
     QQuickItem *laidOutBar() {
         auto *window = qobject_cast<QQuickWindow *>(m_root);
         window->show();
-        QTest::qWaitForWindowExposed(window);
+        if (!QTest::qWaitForWindowExposed(window)) return nullptr;
         QQuickItem *bar = visual("gradientBar");
         if (!bar) return nullptr;
         for (int i = 0; i < 100 && bar->width() < 100; ++i) QTest::qWait(20);

@@ -13,6 +13,7 @@
 
 #include "backend/HidrawBackend.h"
 #include "tests/BackendContract.h"
+#include "tests/Capture00c4.h"
 
 using namespace ccp;
 
@@ -26,6 +27,11 @@ enum class Mode {
     EndlessNoise,         // never echoes, keeps sending foreign reports
     ShortEcho,            // replies with a truncated report on our channel
     NoiseAfterEcho,       // echoes correctly, then sends a foreign report
+    KeyTableDevice,       // a keyboard that answers the read queries with the real 00c4 table
+    KeyTableNoisy,        // ditto, with a foreign report before every reply
+    KeyTableBadChecksum,  // a reply whose header checksum is wrong
+    KeyTableWrongCommand, // answers a keymap query as if it were another command
+    KeyTableDiesHalfway,  // answers the first 5 packets, then nothing
 };
 
 // A simulated keyboard on one end of a SOCK_SEQPACKET pair (keeps message
@@ -81,6 +87,28 @@ class TstHidrawBackend : public QObject {
                                 break;
                             std::this_thread::sleep_for(std::chrono::milliseconds(2));
                         }
+                        continue;
+                    }
+                    if (mode == Mode::KeyTableDevice || mode == Mode::KeyTableNoisy || mode == Mode::KeyTableBadChecksum ||
+                        mode == Mode::KeyTableWrongCommand || mode == Mode::KeyTableDiesHalfway) {
+                        if (mode == Mode::KeyTableDiesHalfway && count > 5) continue;
+                        const std::uint8_t cmd = r[3];
+                        if (cmd != 0x03 && cmd != 0x07 && cmd != 0x1B) { // start / end: plain echo
+                            if (::write(deviceFd, r.data(), r.size()) < 0) break;
+                            continue;
+                        }
+                        proto::Report reply = r; // same header, data from byte 8
+                        const std::size_t len = r[4], off = r[5] | (r[6] << 8);
+                        const std::vector<std::uint8_t> &src =
+                            cmd == 0x03 ? testdata::kInfo00c4 : cmd == 0x07 ? testdata::kKeymap00c4 : testdata::kIndexes00c4;
+                        for (std::size_t i = 0; i < len; ++i) reply[8 + i] = src[off + i];
+                        if (mode == Mode::KeyTableBadChecksum && cmd == 0x07) reply[1] ^= 0x55;
+                        if (mode == Mode::KeyTableWrongCommand && cmd == 0x07) reply[3] = 0x1B;
+                        if (mode == Mode::KeyTableNoisy) {
+                            const unsigned char media[] = {0x03, 0xde, 0xad};
+                            if (::write(deviceFd, media, sizeof(media)) < 0) break;
+                        }
+                        if (::write(deviceFd, reply.data(), reply.size()) < 0) break;
                         continue;
                     }
                     if (mode == Mode::NoiseAfterEcho) {
@@ -146,6 +174,7 @@ private slots:
     void contract_reopen() { contract::canReopenAfterClose(factory()); }
     void contract_writesBeforeOpen() { contract::writesBeforeOpenAreNotConnected(factory()); }
     void contract_customRejected() { contract::customModeIsRejectedByApplyEffect(factory()); }
+    void contract_readKeyTableBeforeOpen() { contract::readKeyTableBeforeOpenIsNotConnected(factory()); }
 
     // Wire behaviour.
     void sendsExactlyTheVerifiedTransaction() {
@@ -350,6 +379,91 @@ private slots:
         QVERIFY(!b.open().ok());
         QVERIFY(leakedFd >= 0);
         QCOMPARE(::fcntl(leakedFd, F_GETFD), -1); // closed by the backend
+    }
+    // ---- reading the key table ------------------------------------------------------------------
+    void readsTheRealKeyTableFromASimulatedKeyboard() {
+        m_mode = Mode::KeyTableDevice;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        KeyTable table;
+        const Status s = b.readKeyTable(table);
+        QVERIFY2(s.ok(), s.message().c_str());
+        const KeyTable expected = *parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4);
+        QVERIFY(table.info == expected.info);
+        for (std::size_t i = 0; i < proto::kKeySlots; ++i) {
+            QCOMPARE(table.entries[i].flags, expected.entries[i].flags);
+            QCOMPARE(table.entries[i].code, expected.entries[i].code);
+            QCOMPARE(table.entries[i].index, expected.entries[i].index);
+        }
+        QVERIFY(b.isOpen());
+    }
+    void sendsExactlyTheKnownReadPacketsAndNothingElse() {
+        m_mode = Mode::KeyTableDevice;
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            KeyTable table;
+            QVERIFY(b.readKeyTable(table).ok());
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        const auto &queries = proto::keyTableQueries();
+        QCOMPARE(m_device->received.size(), queries.size() + 2); // start, 11 queries, end
+        QVERIFY(m_device->received.front() == proto::transactionStart());
+        for (std::size_t i = 0; i < queries.size(); ++i)
+            QVERIFY(m_device->received[i + 1] == proto::readQuery(queries[i]));
+        QVERIFY(m_device->received.back() == proto::transactionEnd());
+    }
+    void foreignReportsBeforeRepliesAreSkipped() {
+        m_mode = Mode::KeyTableNoisy;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        KeyTable table;
+        const Status s = b.readKeyTable(table);
+        QVERIFY2(s.ok(), s.message().c_str());
+    }
+    void aReplyWithABadHeaderChecksumIsRefusedAndTheTransactionClosed() {
+        m_mode = Mode::KeyTableBadChecksum;
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            KeyTable table;
+            QCOMPARE(b.readKeyTable(table).code(), ErrorCode::ProtocolError);
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QVERIFY(m_device->received.back() == proto::transactionEnd()); // not left half-open
+    }
+    void aReplyToTheWrongCommandIsRefused() {
+        m_mode = Mode::KeyTableWrongCommand;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        KeyTable table;
+        QCOMPARE(b.readKeyTable(table).code(), ErrorCode::ProtocolError);
+    }
+    void aKeyboardThatStopsAnsweringTimesOutAndIsClosed() {
+        m_mode = Mode::KeyTableDiesHalfway;
+        HidrawBackend b(options(60));
+        QVERIFY(b.open().ok());
+        KeyTable table;
+        QCOMPARE(b.readKeyTable(table).code(), ErrorCode::Timeout);
+        QVERIFY(!b.isOpen());
+    }
+    void readingNeverSendsColourDataOrWrites() {
+        m_mode = Mode::KeyTableDevice;
+        {
+            HidrawBackend b(options());
+            QVERIFY(b.open().ok());
+            KeyTable table;
+            QVERIFY(b.readKeyTable(table).ok());
+        }
+        cleanup();
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        for (const auto &packet : m_device->received) {
+            const std::uint8_t cmd = packet[3];
+            QVERIFY2(cmd == 0x01 || cmd == 0x02 || cmd == 0x03 || cmd == 0x07 || cmd == 0x1B,
+                     "an unexpected command was sent while only reading");
+        }
     }
     void shortReportOnOurChannelIsProtocolError() {
         m_mode = Mode::ShortEcho;

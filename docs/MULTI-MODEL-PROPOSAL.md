@@ -58,6 +58,9 @@ differs from 1 need an entry in the table (`interface`), verified from `udevadm 
   unverified model shows a one-line confirmation ("this model has not been verified").
 - A model the keyboard's table contradicts (no slot for a key we draw) never writes outside the slots it reports.
 
+## Progress
+- [x] WP1 read-only `readKeyTable()`: core/KeyTable (parse, header-only reply checksum, slot map and consumer keys from the table, the 11 vendor query packets pinned), Hidraw + Fake, simulated-device tests (exact packets, noise, bad checksum, wrong command, timeout), verified on the real 00c4: 0 differences from the golden capture, the map derived from the keyboard equals the hardware-confirmed one
+
 ## Work packages (each small, tested, owner-approved before the next)
 1. Backend: read-only `readKeyTable()` (interface extension), Hidraw + Fake, header-only checksum for read replies,
    golden tests from the real 00c4 capture.

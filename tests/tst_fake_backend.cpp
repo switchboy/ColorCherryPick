@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "backend/FakeBackend.h"
+#include "tests/Capture00c4.h"
 #include "tests/BackendContract.h"
 
 using namespace ccp;
@@ -19,6 +20,7 @@ private slots:
     void contract_reopen() { contract::canReopenAfterClose(make); }
     void contract_writesBeforeOpen() { contract::writesBeforeOpenAreNotConnected(make); }
     void contract_customRejected() { contract::customModeIsRejectedByApplyEffect(make); }
+    void contract_readKeyTableBeforeOpen() { contract::readKeyTableBeforeOpenIsNotConnected(make); }
 
     // Fake specific behaviour.
     void recordsApplied() {
@@ -66,6 +68,25 @@ private slots:
         QVERIFY(b.open().ok());
         b.failNextApply(ErrorCode::IoError);
         QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(!b.isOpen());
+    }
+    void readKeyTableReturnsWhatWasConfigured() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        KeyTable out;
+        QCOMPARE(b.readKeyTable(out).code(), ErrorCode::Unsupported); // nothing configured
+        b.setKeyTable(*parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4));
+        QVERIFY(b.readKeyTable(out).ok());
+        QCOMPARE(out.hid(14).value_or(0), std::uint8_t(0x1A));
+        QVERIFY(b.applied().empty() && b.frames().empty()); // reading never writes
+    }
+    void readKeyTableFailsLikeAnyOtherCallWhenInjected() {
+        FakeBackend b;
+        b.setKeyTable(*parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4));
+        QVERIFY(b.open().ok());
+        b.failNextApply(ErrorCode::IoError);
+        KeyTable out;
+        QCOMPARE(b.readKeyTable(out).code(), ErrorCode::IoError);
         QVERIFY(!b.isOpen());
     }
     void missingDeviceFailsOpen() {

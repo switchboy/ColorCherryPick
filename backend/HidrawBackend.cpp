@@ -197,6 +197,58 @@ Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
     return Status::success();
 }
 
+Status HidrawBackend::query(const proto::ReadQuery &q, std::vector<std::uint8_t> &data) {
+    if (!writeReport(proto::readQuery(q))) {
+        const std::string why = errno != 0 ? errnoText(errno) : "short write";
+        close();
+        return Status::failure(ErrorCode::IoError, "Write failed: " + why);
+    }
+    proto::Report reply{};
+    ssize_t got = 0;
+    if (Status s = readOwnReport(reply, got); !s.ok()) return s;
+
+    const std::uint16_t offset = static_cast<std::uint16_t>(reply[5] | (reply[6] << 8));
+    if (got != static_cast<ssize_t>(reply.size()) || !proto::isValidReadReply(reply) || reply[3] != q.command ||
+        reply[4] != q.length || offset != q.offset)
+        return Status::failure(ErrorCode::ProtocolError,
+                               "Keyboard answered a read query with an unexpected report (asked " +
+                                   headHex(proto::readQuery(q), 8) + ", got " + headHex(reply, 8) + ")");
+    data.insert(data.end(), reply.begin() + 8, reply.begin() + 8 + q.length);
+    return Status::success();
+}
+
+Status HidrawBackend::readKeyTable(KeyTable &out) {
+    if (!isOpen()) return Status::failure(ErrorCode::NotConnected, "Keyboard is not open");
+    drainInput();
+
+    if (Status s = exchange(proto::transactionStart()); !s.ok()) {
+        if (s.code() == ErrorCode::Timeout) close();
+        return s;
+    }
+    std::vector<std::uint8_t> info, keymap, indexes;
+    Status failure = Status::success();
+    for (const proto::ReadQuery &q : proto::keyTableQueries()) {
+        std::vector<std::uint8_t> &target = q.command == proto::kCmdInfo ? info : q.command == proto::kCmdGetKeymap ? keymap : indexes;
+        failure = query(q, target);
+        if (!failure.ok()) break;
+    }
+    if (!failure.ok()) {
+        // Inside the transaction: close it (best effort), then drop the connection if it stopped answering.
+        if ((failure.code() == ErrorCode::ProtocolError || failure.code() == ErrorCode::Timeout) && isOpen())
+            abortTransaction();
+        if (failure.code() == ErrorCode::Timeout) close();
+        return failure;
+    }
+    if (Status s = exchange(proto::transactionEnd()); !s.ok()) {
+        if (s.code() == ErrorCode::Timeout) close();
+        return s;
+    }
+    const auto table = parseKeyTable(info, keymap, indexes);
+    if (!table) return Status::failure(ErrorCode::ProtocolError, "Key table has an unexpected size");
+    out = *table;
+    return Status::success();
+}
+
 Status HidrawBackend::applyEffect(const proto::Effect &effect) {
     if (effect.mode == proto::Mode::Custom)
         return Status::failure(ErrorCode::InvalidArgument, "Mode::Custom needs applyFrame");

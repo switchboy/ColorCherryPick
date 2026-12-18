@@ -30,6 +30,7 @@ public:
     bool isOpen() const override { return m_fd >= 0; }
     Status applyEffect(const proto::Effect &effect) override;
     Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) override;
+    Status readKeyTable(KeyTable &out) override;
 
 private:
     bool writeReport(const proto::Report &packet);
@@ -41,6 +42,8 @@ private:
     // late echo cannot be mistaken for the answer to the next packet.
     void abortTransaction();
     Status sendAll(const proto::Report *first, std::size_t count);
+    // One read query and its reply (header-only checksum); the data goes to `data`.
+    Status query(const proto::ReadQuery &query, std::vector<std::uint8_t> &data);
     void drainInput();
 
     Options m_options;
