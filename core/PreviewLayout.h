@@ -1,9 +1,13 @@
 #pragma once
 
-// Simplified keyboard drawing for the preview. Our own geometry, in key units
-// (one standard key = 1 x 1). Not a map of the real 126 key slots.
+// Keyboard drawing for the preview and the per-key editor: a standard full-size ANSI layout
+// (104 keys), drawn by us, in key units (one standard key = 1 x 1). Every key carries a name and
+// its USB HID keyboard-page usage id (a public standard), which is how a key on screen will be
+// matched to a lighting slot of the keyboard once that table has been verified (spike S2).
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace ccp {
@@ -11,15 +15,18 @@ namespace ccp {
 struct PreviewKey {
     double x = 0, y = 0; // centre
     double w = 1, h = 1;
+    const char *name = "";
+    std::uint8_t hid = 0; // USB HID usage id, keyboard/keypad page (0x07)
 };
 
-constexpr double kPreviewWidth = 15.0;
+constexpr double kPreviewWidth = 22.5;
 constexpr double kPreviewHeight = 6.0;
 
 const std::vector<PreviewKey> &previewKeys();
 
-// Index of the key the preview presses by itself to demonstrate reactive effects:
-// the G key (home row, sixth key) of the drawing.
+std::optional<std::size_t> previewKeyIndexByHid(std::uint8_t hid);
+
+// Index of the key the preview presses by itself to demonstrate reactive effects: G.
 std::size_t previewDemoKeyIndex();
 
 } // namespace ccp

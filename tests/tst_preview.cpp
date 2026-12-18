@@ -1,5 +1,9 @@
 #include <QtTest>
 
+#include <cmath>
+#include <set>
+#include <string>
+
 #include "core/PreviewAnimation.h"
 
 using namespace ccp;
@@ -23,9 +27,41 @@ const std::vector<PreviewPress> kNone;
 class TstPreview : public QObject {
     Q_OBJECT
 private slots:
+    void layoutIsAFullSizeAnsiKeyboardWithNamedKeys() {
+        const auto &keys = previewKeys();
+        QCOMPARE(keys.size(), std::size_t(104)); // 74 main block + 13 navigation/arrows + 17 numpad
+        std::set<std::string> names;
+        std::set<int> hids;
+        for (const PreviewKey &k : keys) {
+            QVERIFY(std::string(k.name).size() > 0);
+            QVERIFY(k.hid != 0);
+            QVERIFY2(names.insert(k.name).second, k.name);
+            QVERIFY2(hids.insert(k.hid).second, k.name);
+        }
+        // Standard USB HID keyboard page usages for the keys game mode needs.
+        QCOMPARE(int(keys[*previewKeyIndexByHid(0x1A)].name[0]), int('W'));
+        QCOMPARE(std::string(keys[*previewKeyIndexByHid(0x04)].name), std::string("A"));
+        QCOMPARE(std::string(keys[*previewKeyIndexByHid(0x16)].name), std::string("S"));
+        QCOMPARE(std::string(keys[*previewKeyIndexByHid(0x07)].name), std::string("D"));
+        QCOMPARE(std::string(keys[*previewKeyIndexByHid(0x52)].name), std::string("Up"));
+        QCOMPARE(std::string(keys[*previewKeyIndexByHid(0x50)].name), std::string("Left"));
+        QVERIFY(!previewKeyIndexByHid(0xFF).has_value());
+    }
+    void arrowsSitBelowAndRightOfTheMainBlockLikeOnARealKeyboard() {
+        const auto &keys = previewKeys();
+        const PreviewKey &up = keys[*previewKeyIndexByHid(0x52)];
+        const PreviewKey &down = keys[*previewKeyIndexByHid(0x51)];
+        const PreviewKey &left = keys[*previewKeyIndexByHid(0x50)];
+        const PreviewKey &right = keys[*previewKeyIndexByHid(0x4F)];
+        QVERIFY(up.x > 15.0 && left.x > 15.0);          // right of the main block
+        QCOMPARE(up.x, down.x);                          // up is above down
+        QVERIFY(up.y < down.y);
+        QCOMPARE(left.y, down.y);                        // left, down, right share a row
+        QCOMPARE(down.y, right.y);
+        QVERIFY(left.x < down.x && down.x < right.x);
+    }
     void layoutIsSaneAndInsideTheDrawing() {
         const auto &keys = previewKeys();
-        QCOMPARE(keys.size(), std::size_t(74));
         for (const PreviewKey &k : keys) {
             QVERIFY(k.x - k.w / 2 >= -1e-9);
             QVERIFY(k.x + k.w / 2 <= kPreviewWidth + 1e-9);
@@ -82,7 +118,7 @@ private slots:
     }
     void scanBouncesCornerToCornerAndBack() {
         const PreviewParams p = params(Mode::Scan);
-        const PreviewKey topLeft = key(0.5, 0.5), bottomRight = key(14.5, 5.5);
+        const PreviewKey topLeft = key(0.5, 0.5), bottomRight = key(kPreviewWidth - 0.5, kPreviewHeight - 0.5);
         // One way takes 2.5 s: top-left at 0, bottom-right at 2.5, and back at 5.
         QVERIFY(!isDark(previewKeyColor(p, topLeft, 0.0, kNone)));
         QVERIFY(isDark(previewKeyColor(p, bottomRight, 0.0, kNone)));
@@ -91,7 +127,7 @@ private slots:
         QVERIFY(!isDark(previewKeyColor(p, topLeft, 5.0, kNone)));   // came back, no jump
         QVERIFY(isDark(previewKeyColor(p, bottomRight, 5.0, kNone)));
         // Heading back at 3.75 s the sweep is mid keyboard, same as on the way out at 1.25 s.
-        const PreviewKey mid = key(7.5, 3.0);
+        const PreviewKey mid = key(kPreviewWidth / 2, 3.0);
         QCOMPARE(previewKeyColor(p, mid, 1.25, kNone), previewKeyColor(p, mid, 3.75, kNone));
     }
     void radiationOnlyTouchesTheRowOfThePressedKey() {
@@ -104,28 +140,35 @@ private slots:
     }
     void ripplesCoverAllRowsThenFadeWhenTheFrontReachesTheEnd() {
         const PreviewParams p = params(Mode::Ripples);
-        const std::vector<PreviewPress> presses = {{7.5, 2.5, 0.0}};
-        // Farthest corner is (0,6) or (15,6): hypot(7.5, 3.5) = 8.28. Medium front: 12 units/s,
-        // so it reaches the end at 0.69 s, then everything fades over 0.5 s.
-        QVERIFY(!isDark(previewKeyColor(p, key(8.5, 2.5), 0.2, presses)));
-        QVERIFY(isDark(previewKeyColor(p, key(0.5, 0.5), 0.2, presses)));   // not reached yet
-        QVERIFY(!isDark(previewKeyColor(p, key(0.5, 0.5), 0.65, presses))); // reached, still full
-        const int full = level(previewKeyColor(p, key(8.5, 2.5), 0.65, presses));
-        const int fading = level(previewKeyColor(p, key(8.5, 2.5), 0.94, presses));
-        QVERIFY(fading > 0 && fading < full);                              // everything fades together
-        QVERIFY(level(previewKeyColor(p, key(0.5, 0.5), 0.94, presses)) < full);
-        QVERIFY(isDark(previewKeyColor(p, key(8.5, 2.5), 1.3, presses)));   // gone
+        const double px = 7.5, py = 2.5;
+        const std::vector<PreviewPress> presses = {{px, py, 0.0}};
+        // The front travels 12 units/s (medium) and reaches the farthest corner at `reach`;
+        // then everything fades together over 0.5 s.
+        double farthest = 0;
+        for (double cx : {0.0, kPreviewWidth})
+            for (double cy : {0.0, kPreviewHeight}) farthest = std::max(farthest, std::hypot(cx - px, cy - py));
+        const double reach = farthest / 12.0;
+        const PreviewKey near = key(px + 1, py), far = key(0.5, 0.5);
+        const double farDist = std::hypot(far.x - px, far.y - py);
+
+        QVERIFY(!isDark(previewKeyColor(p, near, 0.2, presses)));
+        QVERIFY(isDark(previewKeyColor(p, far, farDist / 12.0 - 0.1, presses)));   // front not there yet
+        QVERIFY(!isDark(previewKeyColor(p, far, reach - 0.05, presses)));           // reached, still full
+        const int full = level(previewKeyColor(p, near, reach - 0.05, presses));
+        const int fading = level(previewKeyColor(p, near, reach + 0.25, presses));
+        QVERIFY(fading > 0 && fading < full);                                       // fading together
+        QVERIFY(level(previewKeyColor(p, far, reach + 0.25, presses)) < full);
+        QVERIFY(isDark(previewKeyColor(p, near, reach + 0.6, presses)));            // gone
     }
     void rippleSpeedControlsBothSpreadAndFade() {
         PreviewParams slow = params(Mode::Ripples), fast = slow;
         slow.speed = proto::Speed::VerySlow;
         fast.speed = proto::Speed::VeryFast;
         const std::vector<PreviewPress> presses = {{7.5, 2.5, 0.0}};
-        // At 1.0 s the fast ripple has long finished fading, the slow one is still spreading.
-        QVERIFY(isDark(previewKeyColor(fast, key(8.5, 2.5), 1.0, presses)));
-        QVERIFY(!isDark(previewKeyColor(slow, key(8.5, 2.5), 1.0, presses)));
-        QVERIFY(isDark(previewKeyColor(slow, key(0.5, 0.5), 1.0, presses))); // not reached yet
-        // The slow ripple fades later and for longer than the medium one.
+        // At 1.2 s the fast ripple has long finished fading, the slow one is still spreading.
+        QVERIFY(isDark(previewKeyColor(fast, key(8.5, 2.5), 1.2, presses)));
+        QVERIFY(!isDark(previewKeyColor(slow, key(8.5, 2.5), 1.2, presses)));
+        QVERIFY(isDark(previewKeyColor(slow, key(0.5, 0.5), 1.2, presses))); // not reached yet
         QVERIFY(previewPressLifetime(Mode::Ripples, proto::Speed::VerySlow) >
                 previewPressLifetime(Mode::Ripples, proto::Speed::VeryFast));
     }
@@ -152,6 +195,7 @@ private slots:
     }
     void demoKeyIsTheGKey() {
         const PreviewKey &g = previewKeys()[previewDemoKeyIndex()];
+        QCOMPARE(std::string(g.name), std::string("G"));
         QCOMPARE(g.x, 6.25); // home row: Caps(1.75) A S D F G
         QCOMPARE(g.y, 3.5);
         QCOMPARE(g.w, 1.0);
@@ -168,8 +212,8 @@ private slots:
     }
     void pressLifetimes() {
         QCOMPARE(previewPressLifetime(Mode::Static, proto::Speed::Medium), 0.0);
-        // Worst case press: front travels the keyboard diagonal (16.2 units at 12 units/s), then fades.
-        QVERIFY(previewPressLifetime(Mode::Ripples, proto::Speed::Medium) > 16.2 / 12.0 + 0.5);
+        // Worst case press: the front travels the keyboard diagonal at 12 units/s, then fades.
+        QVERIFY(previewPressLifetime(Mode::Ripples, proto::Speed::Medium) > std::hypot(kPreviewWidth, kPreviewHeight) / 12.0 + 0.5);
         QVERIFY(previewPressLifetime(Mode::SingleKey, proto::Speed::Medium) >= 1.8);
     }
 };

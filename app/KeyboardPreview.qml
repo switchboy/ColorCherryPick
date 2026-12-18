@@ -1,16 +1,20 @@
 import QtQuick
 
-// Animated, simplified keyboard drawing driven by PreviewAnimator. An approximation of
-// the firmware effects. Clicking a key simulates a press (for the reactive modes); it
-// never reads the real keyboard.
+// Keyboard drawing. It shows whatever colours it is given (the animated preview or the per-key
+// editor) and reports clicks; what a click means is decided by the page. It never reads the
+// real keyboard.
 Item {
     id: root
-    required property var animator
+    required property var keys        // [{x, y, w, h}] in key units
+    required property var colors      // one colour per key
+    required property real unitsWide
+    required property real unitsHigh
+    signal keyPressed(int index)
 
-    readonly property real unit: width / (animator.width + 0.6)
+    readonly property real unit: width / (unitsWide + 0.6)
     readonly property real gap: unit * 0.1
 
-    implicitHeight: unit * (animator.height + 0.6)
+    implicitHeight: unit * (unitsHigh + 0.6)
 
     // Colours that never change, created once instead of per key and per frame.
     readonly property color frameEdge: Qt.color("#2a2d33")
@@ -30,24 +34,24 @@ Item {
         border.color: root.mix(root.frameEdge, glow, 0.5)
 
         // The frame picks up the colour of a key near the middle for a soft halo.
-        readonly property color glow: root.animator.colors.length > 0
-                                      ? root.animator.colors[Math.floor(root.animator.colors.length / 2)]
+        readonly property color glow: root.colors.length > 0
+                                      ? root.colors[Math.floor(root.colors.length / 2)]
                                       : "#000000"
     }
 
     Item {
         anchors.centerIn: parent
-        width: root.animator.width * root.unit
-        height: root.animator.height * root.unit
+        width: root.unitsWide * root.unit
+        height: root.unitsHigh * root.unit
 
         Repeater {
-            model: root.animator.keys.length
+            model: root.keys.length
 
             Rectangle {
                 id: keycap
                 required property int index
-                readonly property var geometry: root.animator.keys[index]
-                readonly property color lit: root.animator.colors[index]
+                readonly property var geometry: root.keys[index]
+                readonly property color lit: root.colors[index]
 
                 x: (geometry.x - geometry.w / 2) * root.unit + root.gap / 2
                 y: (geometry.y - geometry.h / 2) * root.unit + root.gap / 2
@@ -60,7 +64,7 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    onPressed: root.animator.press(keycap.index)
+                    onPressed: root.keyPressed(keycap.index)
                 }
             }
         }

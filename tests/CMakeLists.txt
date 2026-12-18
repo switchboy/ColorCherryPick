@@ -13,6 +13,7 @@ ccp_add_test(tst_protocol)
 ccp_add_test(tst_fake_backend)
 ccp_add_test(tst_mode_info)
 ccp_add_test(tst_preview)
+ccp_add_test(tst_per_key)
 ccp_add_test(tst_hid_discovery)
 ccp_add_test(tst_hidraw_backend)
 ccp_add_test(tst_hidraw_hardware)
@@ -24,12 +25,17 @@ if(TARGET ccp_appcore)
   target_link_libraries(tst_keyboard_controller PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_keyboard_controller COMMAND tst_keyboard_controller)
 
+  add_executable(tst_per_key_editor tst_per_key_editor.cpp)
+  target_include_directories(tst_per_key_editor PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(tst_per_key_editor PRIVATE ccp_appcore Qt6::Test)
+  add_test(NAME tst_per_key_editor COMMAND tst_per_key_editor)
+
   add_executable(tst_preview_animator tst_preview_animator.cpp)
   target_include_directories(tst_preview_animator PRIVATE ${PROJECT_SOURCE_DIR})
   target_link_libraries(tst_preview_animator PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_preview_animator COMMAND tst_preview_animator)
 
-  set_tests_properties(tst_keyboard_controller tst_preview_animator PROPERTIES
+  set_tests_properties(tst_keyboard_controller tst_preview_animator tst_per_key_editor PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 

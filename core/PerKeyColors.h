@@ -1,0 +1,52 @@
+#pragma once
+
+// Per-key colour editing state and its translation to the keyboard's lighting slots.
+// No Qt, no I/O. Which slot belongs to which key is NOT known yet (spike S2): until a verified
+// SlotMap exists, buildFrame reports every coloured key as unmapped and the app does not send.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "core/PreviewLayout.h"
+#include "core/Protocol.h"
+#include "core/Rgb.h"
+
+namespace ccp {
+
+// Standard USB HID usages of the keyboard page (see PreviewLayout.h).
+inline const std::vector<std::uint8_t> kWasdKeys = {0x1A, 0x04, 0x16, 0x07};  // W A S D
+inline const std::vector<std::uint8_t> kArrowKeys = {0x52, 0x50, 0x51, 0x4F}; // Up Left Down Right
+
+// One colour per key of the drawing (previewKeys()), all off at the start.
+class KeyColors {
+public:
+    KeyColors();
+
+    std::size_t size() const { return m_colors.size(); }
+    const Rgb &at(std::size_t index) const { return m_colors.at(index); }
+    const std::vector<Rgb> &colors() const { return m_colors; }
+
+    void set(std::size_t index, Rgb color); // out of range: ignored
+    void fill(Rgb color);
+    void clear();
+    // Paints the keys with these HID usages; returns how many keys were painted.
+    std::size_t paint(const std::vector<std::uint8_t> &hids, Rgb color);
+
+private:
+    std::vector<Rgb> m_colors;
+};
+
+// HID usage id -> lighting slot (0 .. kKeySlots-1). Filled from the keyboard's own key table once verified.
+using SlotMap = std::unordered_map<std::uint8_t, std::size_t>;
+
+struct FrameResult {
+    proto::Frame frame{};
+    std::vector<std::string> unmapped; // names of keys that have a colour but no valid slot
+};
+
+FrameResult buildFrame(const KeyColors &colors, const SlotMap &slots);
+
+} // namespace ccp

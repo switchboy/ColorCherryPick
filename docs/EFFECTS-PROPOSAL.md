@@ -19,6 +19,11 @@
 - **Deferred:** two-colour experiment ("later").
 - **Preview:** animated approximation of each effect (owner: "will look cool"). Reactive modes react to mouse clicks on the preview keys.
 
+- **E2a done (2026-12-18):** the drawing is a full-size ANSI layout (104 keys), every key has a name and its USB HID
+  usage id (public standard). Spike S2 should therefore only have to produce HID usage -> lighting slot; `buildFrame`
+  already consumes such a `SlotMap`. Until it exists, per-key Apply is disabled in the UI.
+- Whole keyboard stays the default tab; Per key is the toggle (owner decision).
+
 Remaining plan: S1 (firmware modes) -> S2 (index map, read-only) -> E1 (firmware effects UI)
 -> E2 (per-key editor, game mode, static multi-colour gradients) -> E5 optional.
 

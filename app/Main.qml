@@ -7,12 +7,14 @@ ApplicationWindow {
     required property var controller
     required property var catalog
     required property var animator
+    required property var editor
     property int initialIndex: 0
+    property bool startPerKey: false
 
-    width: 860
-    height: 800
-    minimumWidth: 700
-    minimumHeight: 720
+    width: 980
+    height: 880
+    minimumWidth: 780
+    minimumHeight: 760
     visible: true
     title: "ColorCherryPick"
 
@@ -21,11 +23,14 @@ ApplicationWindow {
     readonly property var speedNames: [qsTr("Very slow"), qsTr("Slow"), qsTr("Medium"),
                                        qsTr("Fast"), qsTr("Very fast")]
     readonly property var info: catalog.modes[modeBox.currentIndex]
+    // Whole keyboard (one effect for all keys) is the default; per key is the other tab.
+    readonly property bool perKey: modeTabs.currentIndex === 1
     readonly property bool showColor: info.usesColor && !(info.supportsRainbow && rainbowSwitch.checked)
     // The slider reads left (slow) to right (fast); the firmware value counts the other way.
     readonly property int firmwareSpeed: info.supportsSpeed ? 4 - speedSlider.value : 2
 
-    // Keep the preview in step with the controls, and pause it when nobody can see it.
+    // Keep the preview in step with the controls, and pause it when nobody can see it
+    // (or when the per-key editor, which has nothing to animate, is showing).
     Binding { target: root.animator; property: "mode"; value: root.info.mode }
     Binding { target: root.animator; property: "color"; value: picker.value }
     Binding { target: root.animator; property: "rainbow"
@@ -33,14 +38,15 @@ ApplicationWindow {
     Binding { target: root.animator; property: "speed"; value: root.firmwareSpeed }
     Binding { target: root.animator; property: "brightness"; value: brightness.value }
     Binding { target: root.animator; property: "running"
-              value: root.visible && root.visibility !== Window.Minimized }
+              value: root.visible && root.visibility !== Window.Minimized && !root.perKey }
+    Binding { target: root.editor; property: "brightness"; value: brightness.value }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 20
         spacing: 14
 
-        // Disconnected / permission banner
+        // Disconnected / error banner
         Frame {
             Layout.fillWidth: true
             visible: root.controller.problem && !root.controller.busy
@@ -70,22 +76,40 @@ ApplicationWindow {
             }
         }
 
+        TabBar {
+            id: modeTabs
+            Layout.alignment: Qt.AlignHCenter
+            currentIndex: root.startPerKey ? 1 : 0
+            TabButton { text: qsTr("Whole keyboard") }
+            TabButton { text: qsTr("Per key") }
+        }
+
         Label {
-            text: qsTr("Preview: an approximation of the effect. Nothing is sent until you press Apply.")
+            Layout.alignment: Qt.AlignHCenter
+            text: root.perKey
+                  ? qsTr("Click keys to paint them with the colour below. Nothing is sent until you press Apply.")
+                  : qsTr("Preview: an approximation of the effect. Nothing is sent until you press Apply.")
             opacity: 0.7
         }
 
         KeyboardPreview {
             Layout.fillWidth: true
-            Layout.maximumWidth: 640
+            Layout.maximumWidth: 900
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredHeight: implicitHeight
-            animator: root.animator
+            keys: root.animator.keys
+            colors: root.perKey ? root.editor.colors : root.animator.colors
+            unitsWide: root.animator.width
+            unitsHigh: root.animator.height
+            onKeyPressed: (index) => {
+                if (root.perKey) root.editor.paint(index, picker.value)
+                else root.animator.press(index)
+            }
         }
 
         Label {
             Layout.alignment: Qt.AlignHCenter
-            visible: root.info.reactive
+            visible: !root.perKey && root.info.reactive
             text: qsTr("This effect reacts to key presses. The preview presses G for you; click keys to try your own.")
             font.italic: true
             opacity: 0.8
@@ -96,21 +120,25 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 32
 
-            // Left: colour
+            // Left: colour (the effect colour, or the brush in per-key mode)
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 spacing: 10
 
+                Label {
+                    visible: root.perKey
+                    text: qsTr("Brush colour")
+                }
                 ColorPicker {
                     id: picker
                     Layout.fillWidth: true
-                    visible: root.showColor
+                    visible: root.perKey || root.showColor
                 }
                 Label {
                     Layout.fillWidth: true
-                    visible: !root.showColor
+                    visible: !root.perKey && !root.showColor
                     wrapMode: Text.WordWrap
                     opacity: 0.7
                     text: root.info.usesColor
@@ -119,16 +147,18 @@ ApplicationWindow {
                 }
             }
 
-            // Right: mode and parameters
+            // Right: effect parameters, or the per-key tools
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 spacing: 10
 
-                Label { text: qsTr("Effect") }
+                // --- whole keyboard ---
+                Label { visible: !root.perKey; text: qsTr("Effect") }
                 ComboBox {
                     id: modeBox
+                    visible: !root.perKey
                     Layout.fillWidth: true
                     model: root.catalog.modes
                     textRole: "name"
@@ -136,29 +166,72 @@ ApplicationWindow {
                 }
                 Label {
                     Layout.fillWidth: true
+                    visible: !root.perKey
                     wrapMode: Text.WordWrap
                     opacity: 0.75
                     text: root.info.description
                 }
-
                 Switch {
                     id: rainbowSwitch
-                    visible: root.info.supportsRainbow
+                    visible: !root.perKey && root.info.supportsRainbow
                     text: qsTr("Rainbow colours")
                 }
-
                 Label {
-                    visible: root.info.supportsSpeed
+                    visible: !root.perKey && root.info.supportsSpeed
                     text: qsTr("Speed: %1").arg(root.speedNames[speedSlider.value])
                 }
                 Slider {
                     id: speedSlider
-                    visible: root.info.supportsSpeed
+                    visible: !root.perKey && root.info.supportsSpeed
                     Layout.fillWidth: true
                     from: 0; to: 4; stepSize: 1; snapMode: Slider.SnapAlways
                     value: 2
                 }
 
+                // --- per key ---
+                GridLayout {
+                    visible: root.perKey
+                    Layout.fillWidth: true
+                    columns: 2
+                    rowSpacing: 8
+                    columnSpacing: 8
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Fill all keys")
+                        onClicked: root.editor.fill(picker.value)
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Clear all keys")
+                        onClicked: root.editor.clear()
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Paint W A S D")
+                        onClicked: root.editor.paintWasd(picker.value)
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Paint arrow keys")
+                        onClicked: root.editor.paintArrows(picker.value)
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.perKey
+                    wrapMode: Text.WordWrap
+                    opacity: 0.75
+                    text: qsTr("Game mode: fill all keys with a base colour, pick a second colour, then paint W A S D.")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.perKey && !root.editor.canApply
+                    wrapMode: Text.WordWrap
+                    color: "#e67e22"
+                    text: root.editor.applyBlockedReason
+                }
+
+                // --- both ---
                 Label { text: qsTr("Brightness: %1").arg(root.brightnessNames[brightness.value]) }
                 Slider {
                     id: brightness
@@ -176,11 +249,16 @@ ApplicationWindow {
             Button {
                 text: qsTr("Apply to keyboard")
                 highlighted: true
-                enabled: !root.controller.busy
-                onClicked: root.controller.applyEffect(
-                               root.info.mode, picker.value,
-                               root.info.supportsRainbow && rainbowSwitch.checked,
-                               root.firmwareSpeed, brightness.value)
+                enabled: !root.controller.busy && (!root.perKey || root.editor.canApply)
+                onClicked: {
+                    // Per-key colours are never sent as a whole-keyboard effect, whatever the
+                    // button's enabled state: that would light every key with the brush colour.
+                    if (root.perKey) return
+                    root.controller.applyEffect(
+                        root.info.mode, picker.value,
+                        root.info.supportsRainbow && rainbowSwitch.checked,
+                        root.firmwareSpeed, brightness.value)
+                }
             }
         }
     }
