@@ -230,6 +230,13 @@ ApplicationWindow {
                     color: "#e67e22"
                     text: root.editor.applyBlockedReason
                 }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.perKey
+                    wrapMode: Text.WordWrap
+                    opacity: 0.6
+                    text: qsTr("Apply writes the keyboard's memory once. Keys you leave off stay dark.")
+                }
 
                 // --- both ---
                 Label { text: qsTr("Brightness: %1").arg(root.brightnessNames[brightness.value]) }
@@ -251,9 +258,12 @@ ApplicationWindow {
                 highlighted: true
                 enabled: !root.controller.busy && (!root.perKey || root.editor.canApply)
                 onClicked: {
-                    // Per-key colours are never sent as a whole-keyboard effect, whatever the
-                    // button's enabled state: that would light every key with the brush colour.
-                    if (root.perKey) return
+                    // Per-key colours go out as one frame, never as a whole-keyboard effect:
+                    // that would light every key with the brush colour.
+                    if (root.perKey) {
+                        root.controller.applyPerKey(root.editor)
+                        return
+                    }
                     root.controller.applyEffect(
                         root.info.mode, picker.value,
                         root.info.supportsRainbow && rainbowSwitch.checked,

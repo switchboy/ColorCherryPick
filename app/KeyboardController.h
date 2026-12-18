@@ -9,11 +9,22 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <variant>
 
+#include "app/PerKeyEditor.h"
 #include "backend/KeyboardBackend.h"
 #include "core/Protocol.h"
 
+namespace ccp {
+// One colour per key slot plus the brightness: what a per-key Apply sends.
+struct FrameRequest {
+    proto::Frame frame{};
+    proto::Brightness brightness = proto::Brightness::High;
+};
+} // namespace ccp
+
 Q_DECLARE_METATYPE(ccp::proto::Effect)
+Q_DECLARE_METATYPE(ccp::FrameRequest)
 
 namespace ccp {
 
@@ -54,6 +65,9 @@ public:
     // speed and brightness are 0..4 and clamped. Unknown modes set errorText and send nothing.
     Q_INVOKABLE void applyEffect(int mode, const QColor &color, bool rainbow, int speed,
                                  int brightness);
+    // Sends the editor's colours as one per-key frame (one write per call). Keys without a lighting
+    // slot block it with an error. A null editor is ignored.
+    Q_INVOKABLE void applyPerKey(ccp::PerKeyEditor *editor);
     Q_INVOKABLE void reconnect();
     // Sends the last failed Apply again (opening the device first if needed). No-op if none.
     Q_INVOKABLE void retry();
@@ -68,6 +82,7 @@ signals:
     // Internal, to the worker thread.
     void requestConnect();
     void requestApply(const ccp::proto::Effect &effect);
+    void requestApplyFrame(const ccp::FrameRequest &request);
     void requestProbe();
 
 private slots:
@@ -76,11 +91,13 @@ private slots:
     void pollTick();
 
 private:
+    using Request = std::variant<proto::Effect, FrameRequest>;
     struct Pending {
-        proto::Effect effect;
+        Request request;
     };
 
-    void submit(const proto::Effect &effect);
+    void submit(const Request &request);
+    void refreshProblem();
     void setBusy(bool busy);
     // `sticky` errors (the last action failed while the keyboard stayed connected) are not
     // cleared by a successful background probe, only by the next action.
@@ -97,9 +114,9 @@ private:
     bool m_lastProblem = true;
     QString m_errorText;
     std::optional<Pending> m_pending;
-    std::optional<proto::Effect> m_inFlight;   // what the worker is writing right now
-    std::optional<proto::Effect> m_lastFailed; // kept so Retry can replay it
-    void setLastFailed(const std::optional<proto::Effect> &effect);
+    std::optional<Request> m_inFlight;   // what the worker is writing right now
+    std::optional<Request> m_lastFailed; // kept so Retry can replay it
+    void setLastFailed(const std::optional<Request> &request);
 };
 
 } // namespace ccp

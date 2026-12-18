@@ -2,6 +2,7 @@
 
 #include <QMetaObject>
 
+#include "app/PerKeyEditor.h"
 #include "core/ModeInfo.h"
 
 namespace ccp {
@@ -26,6 +27,13 @@ public slots:
         if (!m_backend) return fail();
         Status s = m_backend->open();
         if (s.ok()) s = m_backend->applyEffect(effect);
+        emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
+    }
+
+    void applyFrame(const ccp::FrameRequest &request) {
+        if (!m_backend) return fail();
+        Status s = m_backend->open();
+        if (s.ok()) s = m_backend->applyFrame(request.frame, request.brightness);
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -58,9 +66,11 @@ private:
 KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalMs, QObject *parent)
     : QObject(parent), m_worker(new BackendWorker(std::move(factory))) {
     qRegisterMetaType<ccp::proto::Effect>("ccp::proto::Effect");
+    qRegisterMetaType<ccp::FrameRequest>("ccp::FrameRequest");
     m_worker->moveToThread(&m_thread);
     connect(this, &KeyboardController::requestConnect, m_worker, &BackendWorker::connectDevice);
     connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyEffect);
+    connect(this, &KeyboardController::requestApplyFrame, m_worker, &BackendWorker::applyFrame);
     connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
     connect(m_worker, &BackendWorker::finished, this, &KeyboardController::onFinished);
     connect(m_worker, &BackendWorker::probed, this, &KeyboardController::onProbed);
@@ -105,8 +115,14 @@ Rgb toRgb(const QColor &c) {
 }
 } // namespace
 
-void KeyboardController::submit(const proto::Effect &effect) {
-    const Pending p{effect};
+void KeyboardController::refreshProblem() {
+    if (problem() == m_lastProblem) return;
+    m_lastProblem = problem();
+    emit problemChanged();
+}
+
+void KeyboardController::submit(const Request &request) {
+    const Pending p{request};
     if (m_busy) {
         m_pending = p;
         return;
@@ -127,10 +143,7 @@ void KeyboardController::applyEffect(int mode, const QColor &color, bool rainbow
     const auto m = static_cast<proto::Mode>(mode);
     if (!modeInfo(m)) {
         setError("Unknown effect mode", true);
-        if (problem() != m_lastProblem) {
-            m_lastProblem = problem();
-            emit problemChanged();
-        }
+        refreshProblem();
         return;
     }
     proto::Effect e;
@@ -142,9 +155,20 @@ void KeyboardController::applyEffect(int mode, const QColor &color, bool rainbow
     submit(e);
 }
 
-void KeyboardController::setLastFailed(const std::optional<proto::Effect> &effect) {
+void KeyboardController::applyPerKey(PerKeyEditor *editor) {
+    if (!editor) return;
+    const FrameResult result = editor->frameResult();
+    if (!result.unmapped.empty()) {
+        setError(editor->applyBlockedReason(), true);
+        refreshProblem();
+        return;
+    }
+    submit(FrameRequest{result.frame, editor->frameBrightness()});
+}
+
+void KeyboardController::setLastFailed(const std::optional<Request> &request) {
     const bool before = canRetry();
-    m_lastFailed = effect;
+    m_lastFailed = request;
     if (before != canRetry()) emit canRetryChanged();
 }
 
@@ -153,9 +177,10 @@ void KeyboardController::retry() {
 }
 
 void KeyboardController::dispatch(const Pending &p) {
-    m_inFlight = p.effect;
+    m_inFlight = p.request;
     setBusy(true);
-    emit requestApply(p.effect);
+    if (const auto *effect = std::get_if<proto::Effect>(&p.request)) emit requestApply(*effect);
+    else emit requestApplyFrame(std::get<FrameRequest>(p.request));
 }
 
 void KeyboardController::setError(const QString &error, bool sticky) {

@@ -4,6 +4,7 @@
 #include <QThread>
 
 #include "app/KeyboardController.h"
+#include "app/PerKeyEditor.h"
 #include "backend/FakeBackend.h"
 
 using namespace ccp;
@@ -332,6 +333,70 @@ private slots:
         c.retry();
         QTRY_VERIFY(!c.canRetry());
         QCOMPARE(spy.count(), 2);
+    }
+    // --- per-key frames --------------------------------------------------------------------
+    void applyPerKeyWritesExactlyOneFrameAndNoEffect() {
+        PerKeyEditor editor;
+        editor.setBrightness(3);
+        editor.paint(int(*previewKeyIndexByHid(0x1A)), QColor(255, 0, 0)); // W -> slot 14
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        c.applyPerKey(&editor);
+        QVERIFY(c.busy());
+        QTRY_VERIFY(!c.busy());
+        QCOMPARE(m_fake.load()->frames().size(), std::size_t(1)); // one write per Apply
+        QVERIFY(m_fake.load()->applied().empty());               // and it is not an effect
+        const auto &sent = m_fake.load()->frames()[0];
+        QCOMPARE(sent.frame[14], (Rgb{255, 0, 0}));
+        int lit = 0;
+        for (const Rgb &col : sent.frame) lit += (col == Rgb{}) ? 0 : 1;
+        QCOMPARE(lit, 1);
+        QCOMPARE(sent.brightness, proto::Brightness::High);
+        QVERIFY(!c.problem());
+    }
+    void everyApplyIsOneWrite() {
+        PerKeyEditor editor;
+        editor.fill(QColor(1, 2, 3));
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        for (int i = 0; i < 3; ++i) {
+            c.applyPerKey(&editor);
+            QTRY_VERIFY(!c.busy());
+        }
+        QCOMPARE(m_fake.load()->frames().size(), std::size_t(3));
+    }
+    void keysWithoutASlotAreNotSentAndTheUserIsTold() {
+        PerKeyEditor editor(SlotMap{});
+        editor.paint(int(*previewKeyIndexByHid(0x1A)), Qt::red);
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        c.applyPerKey(&editor);
+        QVERIFY(!c.busy());
+        QVERIFY(m_fake.load()->frames().empty());
+        QVERIFY(c.problem());
+        QVERIFY(c.errorText().contains("W"));
+    }
+    void aFailedFrameCanBeRetried() {
+        PerKeyEditor editor;
+        editor.paint(int(*previewKeyIndexByHid(0x04)), QColor(0, 255, 0)); // A -> slot 9
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.applyPerKey(&editor);
+        QTRY_VERIFY(c.canRetry());
+        QVERIFY(m_fake.load()->frames().empty());
+        editor.clear(); // the user changes their mind; Retry must resend what was tried, not the new state
+        c.retry();
+        QTRY_VERIFY(!c.canRetry());
+        QCOMPARE(m_fake.load()->frames().size(), std::size_t(1));
+        QCOMPARE(m_fake.load()->frames()[0].frame[9], (Rgb{0, 255, 0}));
+    }
+    void aMissingEditorIsIgnored() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        c.applyPerKey(nullptr);
+        QVERIFY(!c.busy());
+        QVERIFY(m_fake.load()->frames().empty());
     }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);

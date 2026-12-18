@@ -5,26 +5,33 @@
 #include <QString>
 #include <QVariantList>
 
+#include "core/KeySlots.h"
 #include "core/PerKeyColors.h"
 
 namespace ccp {
 
-// QML facing editor for per-key colours. It only holds colours and shows them; sending them to
-// the keyboard is blocked until the key map has been verified (spike S2), see canApply().
+// QML facing editor for per-key colours. It holds the colours and shows them; the controller sends
+// them (one frame per Apply). Sending is blocked when a coloured key has no lighting slot.
 class PerKeyEditor : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList colors READ colors NOTIFY colorsChanged)  // as displayed (brightness applied)
     Q_PROPERTY(int brightness READ brightness WRITE setBrightness NOTIFY brightnessChanged)
-    Q_PROPERTY(bool canApply READ canApply CONSTANT)
-    Q_PROPERTY(QString applyBlockedReason READ applyBlockedReason CONSTANT)
+    Q_PROPERTY(bool canApply READ canApply NOTIFY colorsChanged)
+    Q_PROPERTY(QString applyBlockedReason READ applyBlockedReason NOTIFY colorsChanged)
 
 public:
+    // `slotMap` defaults to the verified map of the CHERRY MX BOARD 2.0S FL RGB.
     explicit PerKeyEditor(QObject *parent = nullptr);
+    explicit PerKeyEditor(SlotMap slotMap, QObject *parent = nullptr);
 
     QVariantList colors() const { return m_display; }
     int brightness() const { return static_cast<int>(m_brightness); }
-    bool canApply() const { return false; }
+    bool canApply() const { return frameResult().unmapped.empty(); }
     QString applyBlockedReason() const;
+
+    // What would be sent: the 126-slot frame and the brightness.
+    FrameResult frameResult() const { return buildFrame(m_colors, m_slots); }
+    proto::Brightness frameBrightness() const { return m_brightness; }
 
     void setBrightness(int brightness);
 
@@ -43,6 +50,7 @@ private:
     void refresh();
 
     KeyColors m_colors;
+    SlotMap m_slots;
     proto::Brightness m_brightness = proto::Brightness::High;
     QVariantList m_display;
 };

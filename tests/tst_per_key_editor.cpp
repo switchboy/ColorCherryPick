@@ -71,10 +71,37 @@ private slots:
         e.paint(9, QColor(1, 2, 3));
         QCOMPARE(shown(e, 9), QColor(1, 2, 3));
     }
-    void sendingIsBlockedUntilTheKeyMapIsVerified() {
+    void canApplyWithTheRealKeyboardMap() {
         PerKeyEditor e;
+        e.fill(QColor(10, 20, 30)); // every drawn key
+        QVERIFY(e.canApply());
+        QVERIFY(e.applyBlockedReason().isEmpty());
+    }
+    void keysWithoutASlotBlockSendingAndAreNamed() {
+        PerKeyEditor e(SlotMap{}); // a keyboard whose slots we do not know
+        QVERIFY(e.canApply());     // nothing painted yet, nothing to send
+        e.paint(indexOfHid(0x1A), Qt::red); // W
         QVERIFY(!e.canApply());
-        QVERIFY(e.applyBlockedReason().contains("verified", Qt::CaseInsensitive));
+        QVERIFY2(e.applyBlockedReason().contains("W"), qPrintable(e.applyBlockedReason()));
+        e.clear();
+        QVERIFY(e.canApply());
+    }
+    void blockedStateIsAnnounced() {
+        PerKeyEditor e(SlotMap{});
+        QSignalSpy spy(&e, &PerKeyEditor::colorsChanged);
+        e.paint(indexOfHid(0x1A), Qt::red);
+        QVERIFY(spy.count() >= 1); // QML bindings on canApply re-evaluate
+    }
+    void frameFollowsThePaintedKeysAndBrightness() {
+        PerKeyEditor e;
+        e.setBrightness(2);
+        e.paint(indexOfHid(0x1A), QColor(255, 0, 0)); // W -> slot 14
+        const FrameResult r = e.frameResult();
+        QCOMPARE(r.frame[14], (Rgb{255, 0, 0}));
+        int lit = 0;
+        for (const Rgb &c : r.frame) lit += (c == Rgb{}) ? 0 : 1;
+        QCOMPARE(lit, 1);
+        QCOMPARE(e.frameBrightness(), proto::Brightness::Medium);
     }
 };
 

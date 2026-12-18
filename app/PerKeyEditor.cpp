@@ -1,6 +1,8 @@
 #include "app/PerKeyEditor.h"
 
 #include <algorithm>
+#include <utility>
+#include <QStringList>
 
 #include "core/PreviewAnimation.h"
 
@@ -13,10 +15,18 @@ Rgb toRgb(const QColor &c) {
 }
 } // namespace
 
-PerKeyEditor::PerKeyEditor(QObject *parent) : QObject(parent) { refresh(); }
+PerKeyEditor::PerKeyEditor(QObject *parent) : PerKeyEditor(slotMap00c4(), parent) {}
+
+PerKeyEditor::PerKeyEditor(SlotMap slotMap, QObject *parent) : QObject(parent), m_slots(std::move(slotMap)) {
+    refresh();
+}
 
 QString PerKeyEditor::applyBlockedReason() const {
-    return tr("Per-key colours cannot be sent yet: this keyboard's key map has not been verified.");
+    const auto unmapped = frameResult().unmapped;
+    if (unmapped.empty()) return {};
+    QStringList names;
+    for (const std::string &n : unmapped) names << QString::fromStdString(n);
+    return tr("These keys have no lighting slot on this keyboard and cannot be sent: %1").arg(names.join(", "));
 }
 
 void PerKeyEditor::setBrightness(int brightness) {
