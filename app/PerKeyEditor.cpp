@@ -65,6 +65,12 @@ void PerKeyEditor::paintArrows(const QColor &color) {
     refresh();
 }
 
+void PerKeyEditor::restore(const proto::Frame &frame, proto::Brightness brightness) {
+    m_colors = keyColorsFromFrame(frame, m_slots);
+    setBrightness(static_cast<int>(brightness));
+    refresh();
+}
+
 // Recomputes what is shown (stored colour scaled by the brightness) and announces a change only
 // if something is different.
 void PerKeyEditor::refresh() {

@@ -49,4 +49,8 @@ struct FrameResult {
 
 FrameResult buildFrame(const KeyColors &colors, const SlotMap &slots);
 
+// The inverse: the colours of the drawn keys, from a frame and the slot map. Slots without a drawn key
+// are ignored.
+KeyColors keyColorsFromFrame(const proto::Frame &frame, const SlotMap &slots);
+
 } // namespace ccp

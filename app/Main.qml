@@ -10,9 +10,15 @@ ApplicationWindow {
     required property var editor
     property int initialIndex: 0
     property bool startPerKey: false
+    // Start values: the last settings this app applied (the keyboard cannot be read back).
+    property bool restored: false
+    property color initialEffectColor: "#00ff00"
+    property bool initialRainbow: false
+    property int initialSpeedValue: 2
+    property int initialBrightness: 3
 
     // Three colours, each with its own purpose; the single picker edits whichever is active.
-    property color effectColor: "#00ff00"   // whole-keyboard effects
+    property color effectColor: initialEffectColor   // whole-keyboard effects
     property color brushColor: "#ff0000"    // per key: what a click paints
     property color baseColor: "#0000ff"     // per key: the solid colour "Fill all" lays down
     property bool editingBase: false
@@ -210,6 +216,7 @@ ApplicationWindow {
                 Label { visible: !root.perKey; text: qsTr("Effect") }
                 ComboBox {
                     id: modeBox
+                    objectName: "modeBox"
                     visible: !root.perKey
                     Layout.fillWidth: true
                     model: root.catalog.modes
@@ -225,6 +232,8 @@ ApplicationWindow {
                 }
                 Switch {
                     id: rainbowSwitch
+                    objectName: "rainbowSwitch"
+                    checked: root.initialRainbow
                     visible: !root.perKey && root.info.supportsRainbow
                     text: qsTr("Rainbow colours")
                 }
@@ -234,10 +243,11 @@ ApplicationWindow {
                 }
                 Slider {
                     id: speedSlider
+                    objectName: "speedSlider"
                     visible: !root.perKey && root.info.supportsSpeed
                     Layout.fillWidth: true
                     from: 0; to: 4; stepSize: 1; snapMode: Slider.SnapAlways
-                    value: 2
+                    value: root.initialSpeedValue
                 }
 
                 // --- per key ---
@@ -295,9 +305,10 @@ ApplicationWindow {
                 Label { text: qsTr("Brightness: %1").arg(root.brightnessNames[brightness.value]) }
                 Slider {
                     id: brightness
+                    objectName: "brightnessSlider"
                     Layout.fillWidth: true
                     from: 0; to: 4; stepSize: 1; snapMode: Slider.SnapAlways
-                    value: 3
+                    value: root.initialBrightness
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -305,6 +316,12 @@ ApplicationWindow {
 
         RowLayout {
             Layout.fillWidth: true
+            Label {
+                visible: root.restored
+                text: qsTr("Showing what this app last sent. The keyboard cannot be read back.")
+                font.italic: true
+                opacity: 0.6
+            }
             Item { Layout.fillWidth: true }
             Button {
                 objectName: "applyButton"

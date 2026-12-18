@@ -1,5 +1,6 @@
 #include <QtTest>
 
+#include "core/KeySlots.h"
 #include "core/PerKeyColors.h"
 
 using namespace ccp;
@@ -92,6 +93,21 @@ private slots:
         int lit = 0;
         for (const Rgb &c : r.frame) lit += (c == Rgb{}) ? 0 : 1;
         QCOMPARE(lit, int(own));
+    }
+    void aFrameCanBeTurnedBackIntoKeyColours() {
+        KeyColors k;
+        k.paint(kWasdKeys, {255, 0, 0});
+        k.paint(kArrowKeys, {0, 255, 0});
+        const SlotMap map = slotMap00c4();
+        const KeyColors back = keyColorsFromFrame(buildFrame(k, map).frame, map);
+        QCOMPARE(back.size(), k.size());
+        for (std::size_t i = 0; i < k.size(); ++i) QCOMPARE(back.at(i), k.at(i));
+    }
+    void slotsWithNoKeyInTheDrawingAreIgnoredWhenRestoring() {
+        proto::Frame f{};
+        f[23] = {9, 9, 9}; // a slot with no key
+        const KeyColors back = keyColorsFromFrame(f, slotMap00c4());
+        QCOMPARE(countNonBlack(back), 0);
     }
     void slotsOutsideTheFrameAreRejectedNotWritten() {
         KeyColors k;

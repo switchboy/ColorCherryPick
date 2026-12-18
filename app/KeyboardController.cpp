@@ -219,7 +219,13 @@ void KeyboardController::onProbed(bool connected, const QString &message) {
 void KeyboardController::onFinished(bool ok, bool connected, const QString &message) {
     // A finished write either succeeded (nothing to retry) or failed (remember it, so Retry
     // can send exactly the same thing). A plain Reconnect has no effect attached.
-    if (m_inFlight) setLastFailed(ok ? std::nullopt : m_inFlight);
+    if (m_inFlight) {
+        setLastFailed(ok ? std::nullopt : m_inFlight);
+        if (ok) {
+            if (const auto *effect = std::get_if<proto::Effect>(&*m_inFlight)) emit effectApplied(*effect);
+            else emit frameApplied(std::get<FrameRequest>(*m_inFlight));
+        }
+    }
     m_inFlight.reset();
     updateConnection(connected, ok ? QString() : message, !ok && connected);
 

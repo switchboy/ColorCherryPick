@@ -398,6 +398,43 @@ private slots:
         QVERIFY(!c.busy());
         QVERIFY(m_fake.load()->frames().empty());
     }
+    // --- announcing what was really sent (the app saves it) ----------------------------------
+    void successfulEffectsAreAnnounced() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QSignalSpy spy(&c, &KeyboardController::effectApplied);
+        c.applyEffect(int(proto::Mode::Ripples), QColor(1, 2, 3), true, 1, 3);
+        QTRY_COMPARE(spy.count(), 1);
+        const auto e = spy.at(0).at(0).value<proto::Effect>();
+        QCOMPARE(e.mode, proto::Mode::Ripples);
+        QCOMPARE(e.color, (Rgb{1, 2, 3}));
+        QVERIFY(e.rainbow);
+    }
+    void successfulFramesAreAnnounced() {
+        PerKeyEditor editor;
+        editor.paint(int(*previewKeyIndexByHid(0x1A)), Qt::red);
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QSignalSpy spy(&c, &KeyboardController::frameApplied);
+        c.applyPerKey(&editor);
+        QTRY_COMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(0).value<FrameRequest>().frame[14], (Rgb{255, 0, 0}));
+    }
+    void failedWritesAndReconnectsAreNeverAnnounced() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QSignalSpy effects(&c, &KeyboardController::effectApplied);
+        QSignalSpy frames(&c, &KeyboardController::frameApplied);
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.canRetry());
+        c.reconnect();
+        QTRY_VERIFY(!c.busy());
+        QCOMPARE(effects.count(), 0);   // the keyboard did not get it, so it must not be remembered
+        QCOMPARE(frames.count(), 0);
+        c.retry();                       // the retry succeeds and is announced once
+        QTRY_COMPARE(effects.count(), 1);
+    }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(!c.busy());

@@ -2,7 +2,7 @@ find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.5)
 
 # Qt side logic without any QML, so tests can link it.
-add_library(ccp_appcore STATIC KeyboardController.cpp EffectCatalog.cpp PreviewAnimator.cpp PerKeyEditor.cpp)
+add_library(ccp_appcore STATIC KeyboardController.cpp EffectCatalog.cpp PreviewAnimator.cpp PerKeyEditor.cpp StateStore.cpp StartValues.cpp)
 target_include_directories(ccp_appcore PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(ccp_appcore PUBLIC ccp_backend Qt6::Core Qt6::Gui)
 
@@ -23,13 +23,13 @@ if(CCP_BUILD_TESTS)
   # Keep the range in step with selectableModes() (tests/tst_mode_info.cpp asserts the count, 10).
   foreach(index RANGE 0 9)
     add_test(NAME app_smoke_mode_${index}
-      COMMAND colorcherrypick --fake-backend --smoke-test --mode ${index})
+      COMMAND colorcherrypick --fake-backend --no-state --smoke-test --mode ${index})
     set_tests_properties(app_smoke_mode_${index} PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
       TIMEOUT 30)
   endforeach()
   add_test(NAME app_smoke_per_key
-    COMMAND colorcherrypick --fake-backend --smoke-test --per-key)
+    COMMAND colorcherrypick --fake-backend --no-state --smoke-test --per-key)
   set_tests_properties(app_smoke_per_key PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
     TIMEOUT 30)

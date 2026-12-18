@@ -4,11 +4,14 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include "app/EffectCatalog.h"
 #include "app/KeyboardController.h"
 #include "app/PerKeyEditor.h"
+#include "app/StartValues.h"
+#include "app/StateStore.h"
 #include "app/PreviewAnimator.h"
 #include "backend/FakeBackend.h"
 #include "backend/HidrawBackend.h"
@@ -25,7 +28,9 @@ int main(int argc, char *argv[]) {
     QCommandLineOption shotOpt("screenshot", "Save a PNG of the window, then exit.", "file");
     QCommandLineOption modeOpt("mode", "Start with the effect at this list index (for tests and screenshots).", "index", "0");
     QCommandLineOption perKeyOpt("per-key", "Start on the per-key tab (for tests and screenshots).");
-    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt});
+    QCommandLineOption stateOpt("state-file", "Remember the last applied settings in this file.", "file");
+    QCommandLineOption noStateOpt("no-state", "Neither load nor save the last applied settings.");
+    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, stateOpt, noStateOpt});
     parser.process(app);
 
     // Everything the QML scene binds to is created BEFORE the engine, so it is destroyed
@@ -35,11 +40,33 @@ int main(int argc, char *argv[]) {
         factory = [] { return std::make_unique<ccp::FakeBackend>(); };
     else
         factory = [] { return std::make_unique<ccp::HidrawBackend>(); };
+    // Declared before the controller so they outlive it (the controller's signals use the store).
+    std::unique_ptr<ccp::StateStore> store;
+    ccp::SavedState saved;
     ccp::KeyboardController controller(factory);
+    // The last applied settings. The keyboard cannot be read back, so the app remembers what it sent.
+    // A fake keyboard must never overwrite the record of what the real one shows: with --fake-backend
+    // (and in smoke tests) the store is off unless a state file is named explicitly.
+    if (!parser.isSet(noStateOpt) && (!parser.isSet(fakeOpt) || parser.isSet(stateOpt))) {
+        const QString file = parser.isSet(stateOpt)
+            ? parser.value(stateOpt)
+            : QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/last-applied.json";
+        store = std::make_unique<ccp::StateStore>(file);
+        saved = store->load();
+        QObject::connect(&controller, &ccp::KeyboardController::effectApplied, &app,
+                         [&store](const ccp::proto::Effect &e) { store->saveEffect(e); });
+        QObject::connect(&controller, &ccp::KeyboardController::frameApplied, &app,
+                         [&store](const ccp::FrameRequest &f) { store->saveFrame(f); });
+    }
+
     ccp::EffectCatalog catalog;
     ccp::PreviewAnimator animator;
     ccp::PerKeyEditor editor;
     const int modeIndex = qBound(0, parser.value(modeOpt).toInt(), static_cast<int>(catalog.modes().size()) - 1);
+
+    // What the controls start with: the last applied settings, if there are any.
+    const ccp::StartValues start = ccp::startValuesFrom(saved, catalog, modeIndex, parser.isSet(perKeyOpt));
+    if (saved.frame) editor.restore(saved.frame->frame, saved.frame->brightness);
 
     QQmlApplicationEngine engine;
 
@@ -59,8 +86,13 @@ int main(int argc, char *argv[]) {
                                  {"catalog", QVariant::fromValue(&catalog)},
                                  {"animator", QVariant::fromValue(&animator)},
                                  {"editor", QVariant::fromValue(&editor)},
-                                 {"startPerKey", parser.isSet(perKeyOpt)},
-                                 {"initialIndex", modeIndex}});
+                                 {"startPerKey", start.perKey},
+                                 {"restored", start.restored},
+                                 {"initialEffectColor", start.color},
+                                 {"initialRainbow", start.rainbow},
+                                 {"initialSpeedValue", start.speedSlider},
+                                 {"initialBrightness", start.brightness},
+                                 {"initialIndex", start.modeIndex}});
     engine.loadFromModule("ColorCherryPick", "Main");
 
     if (parser.isSet(smokeOpt)) {

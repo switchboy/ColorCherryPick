@@ -26,6 +26,16 @@ if(TARGET ccp_appcore)
   target_link_libraries(tst_keyboard_controller PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_keyboard_controller COMMAND tst_keyboard_controller)
 
+  add_executable(tst_state_store tst_state_store.cpp)
+  target_include_directories(tst_state_store PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(tst_state_store PRIVATE ccp_appcore Qt6::Test)
+  add_test(NAME tst_state_store COMMAND tst_state_store)
+
+  add_executable(tst_start_values tst_start_values.cpp)
+  target_include_directories(tst_start_values PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(tst_start_values PRIVATE ccp_appcore Qt6::Test)
+  add_test(NAME tst_start_values COMMAND tst_start_values)
+
   add_executable(tst_per_key_editor tst_per_key_editor.cpp)
   target_include_directories(tst_per_key_editor PRIVATE ${PROJECT_SOURCE_DIR})
   target_link_libraries(tst_per_key_editor PRIVATE ccp_appcore Qt6::Test)
@@ -43,7 +53,7 @@ if(TARGET ccp_appcore)
   target_link_libraries(tst_preview_animator PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_preview_animator COMMAND tst_preview_animator)
 
-  set_tests_properties(tst_keyboard_controller tst_preview_animator tst_per_key_editor tst_ui_colours PROPERTIES
+  set_tests_properties(tst_keyboard_controller tst_preview_animator tst_per_key_editor tst_ui_colours tst_state_store tst_start_values PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 

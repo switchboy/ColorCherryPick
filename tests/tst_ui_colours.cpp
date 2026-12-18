@@ -80,6 +80,34 @@ private slots:
         m_controller.reset();
     }
 
+    void savedStartValuesReachTheControls() {
+        m_engine.reset();
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        const int ripples = [&] {
+            for (int i = 0; i < m_catalog->modes().size(); ++i)
+                if (m_catalog->modes().at(i).toMap().value("mode").toInt() == int(proto::Mode::Ripples)) return i;
+            return -1;
+        }();
+        m_engine->setInitialProperties({{"controller", QVariant::fromValue(m_controller.get())},
+                                        {"catalog", QVariant::fromValue(m_catalog.get())},
+                                        {"animator", QVariant::fromValue(m_animator.get())},
+                                        {"editor", QVariant::fromValue(m_editor.get())},
+                                        {"initialIndex", ripples},
+                                        {"initialEffectColor", QColor("#112233")},
+                                        {"initialRainbow", true},
+                                        {"initialSpeedValue", 1},
+                                        {"initialBrightness", 4},
+                                        {"restored", true}});
+        m_engine->load(QUrl::fromLocalFile(QStringLiteral(CCP_APP_DIR "/Main.qml")));
+        QVERIFY(!m_engine->rootObjects().isEmpty());
+        m_root = m_engine->rootObjects().first();
+        QCOMPARE(colorProp(m_root, "effectColor"), QColor("#112233"));
+        QCOMPARE(child("modeBox")->property("currentIndex").toInt(), ripples);
+        QCOMPARE(child("speedSlider")->property("value").toInt(), 1);
+        QCOMPARE(child("brightnessSlider")->property("value").toInt(), 4);
+        QVERIFY(child("rainbowSwitch")->property("checked").toBool());
+        QVERIFY(m_root->property("restored").toBool());
+    }
     void startsWithThreeSeparateColours() {
         QCOMPARE(colorProp(m_root, "effectColor"), QColor("#00ff00"));
         QCOMPARE(colorProp(m_root, "brushColor"), QColor("#ff0000"));

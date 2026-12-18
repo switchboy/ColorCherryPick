@@ -42,6 +42,9 @@ public:
     Q_INVOKABLE void paintWasd(const QColor &color);
     Q_INVOKABLE void paintArrows(const QColor &color);
 
+    // Shows a previously sent picture (see StateStore). Brightness is the one that was sent with it.
+    void restore(const proto::Frame &frame, proto::Brightness brightness);
+
 signals:
     void colorsChanged();
     void brightnessChanged();

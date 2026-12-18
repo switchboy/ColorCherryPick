@@ -92,6 +92,26 @@ private slots:
         e.paint(indexOfHid(0x1A), Qt::red);
         QVERIFY(spy.count() >= 1); // QML bindings on canApply re-evaluate
     }
+    void restoringAPictureShowsItAndKeepsItSendable() {
+        PerKeyEditor source;
+        source.paint(indexOfHid(0x1A), QColor(255, 0, 0));
+        source.paint(indexOfHid(0x04), QColor(0, 0, 255));
+        const FrameResult sent = source.frameResult();
+
+        PerKeyEditor e;
+        e.setBrightness(4);
+        QSignalSpy spy(&e, &PerKeyEditor::colorsChanged);
+        e.restore(sent.frame, proto::Brightness::Medium);
+        QVERIFY(spy.count() >= 1);
+        QCOMPARE(e.brightness(), 2);
+        e.setBrightness(4);
+        QCOMPARE(shown(e, indexOfHid(0x1A)), QColor(255, 0, 0));
+        QCOMPARE(shown(e, indexOfHid(0x04)), QColor(0, 0, 255));
+        QCOMPARE(shown(e, indexOfHid(0x16)), QColor(0, 0, 0));
+        // sending it again gives the same frame
+        const FrameResult again = e.frameResult();
+        for (std::size_t i = 0; i < sent.frame.size(); ++i) QCOMPARE(again.frame[i], sent.frame[i]);
+    }
     void frameFollowsThePaintedKeysAndBrightness() {
         PerKeyEditor e;
         e.setBrightness(2);

@@ -24,6 +24,20 @@ Why not images: copying layouts from product photos or vendor material is a copy
 Our own standard geometry (ANSI, later ISO) plus the keyboard's table is enough. Contributors can improve
 the geometry by hand for models that need it.
 
+## Model definition files (owner idea: make the app expandable)
+Models are DATA, not code. A model file (JSON) lists: USB PID and name, status, the control interface, the
+effects the model supports (with their mode bytes, so a family with different numbers works), the layout (key
+names, HID usage or slot, position and size in key units) and, optionally, explicit slots for keys that have no
+HID usage (Cherry key, Fn, media). Sources, in this order: built-in (embedded; the 00c4 becomes the first model
+file, so there is no special-case code left), the user's config folder (`~/.config/ColorCherryPick/models/*.json`),
+and files contributed to the repository.
+- **A file can never inject raw packets.** "Commands" means choosing among the commands the app already knows
+  (effects, per-key frames, key table read). Free-form packets could brick a keyboard and are out of scope.
+- Strict validation: slot numbers within 0..125, sizes bounded, unknown fields ignored, a bad file is skipped with
+  a message and never stops the app. User files can add or override a model, and the UI says "custom model file".
+- The same format is what a contributor submits to add a model, together with the output of the read-only probe tool.
+- Version field in the file so the format can grow.
+
 ## Model list
 A data table (PID, name, status) taken from upstream's `docs/COMPATIBILITY.md` (MIT, credited in the file).
 - **Verified:** rows upstream marks tested, plus the 00c4 (us).
@@ -49,7 +63,8 @@ differs from 1 need an entry in the table (`interface`), verified from `udevadm 
    golden tests from the real 00c4 capture.
 2. Model table from upstream's list + tests + udev rule generation/check.
 3. Slot map and layout derived from the key table; 00c4 equivalence test; app shows model name and status.
-4. Notices and gating for Probable/Unsupported; README section "Adding or verifying a model" and a read-only probe
+4. Model definition files (format, loader with validation, the 00c4 as the first built-in file, tests with malformed files);
+5. Notices and gating for Probable/Unsupported; README section "Adding or verifying a model" and a read-only probe
    tool (the S2 tool, tidied) so other owners can send us their key table safely.
 
 ## Decisions needed
@@ -57,3 +72,4 @@ differs from 1 need an entry in the table (`interface`), verified from `udevadm 
 2. Allow "Probable" models with a notice and a one-time confirmation before the first per-key write?
 3. Mark the legacy streaming model unsupported, for the no-streaming rule?
 4. Credit and embed upstream's list as data (MIT), no images, no vendor data?
+5. Model definition files as described (data only, no raw packets), user folder plus built-ins?

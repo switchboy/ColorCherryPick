@@ -78,6 +78,9 @@ signals:
     void errorTextChanged();
     void problemChanged();
     void canRetryChanged();
+    // A write the keyboard accepted, so listeners (the app's state store) may remember it.
+    void effectApplied(const ccp::proto::Effect &effect);
+    void frameApplied(const ccp::FrameRequest &request);
 
     // Internal, to the worker thread.
     void requestConnect();
