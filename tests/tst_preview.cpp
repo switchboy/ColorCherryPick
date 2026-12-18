@@ -27,16 +27,17 @@ const std::vector<PreviewPress> kNone;
 class TstPreview : public QObject {
     Q_OBJECT
 private slots:
-    void layoutIsAFullSizeAnsiKeyboardWithNamedKeys() {
+    void layoutIsTheRealKeyboardWithNamedKeys() {
         const auto &keys = previewKeys();
-        QCOMPARE(keys.size(), std::size_t(104)); // 74 main block + 13 navigation/arrows + 17 numpad
+        // 104 ANSI keys, with Fn instead of RWin, plus Cherry key, calculator and 3 media keys.
+        QCOMPARE(keys.size(), std::size_t(109));
         std::set<std::string> names;
         std::set<int> hids;
         for (const PreviewKey &k : keys) {
             QVERIFY(std::string(k.name).size() > 0);
-            QVERIFY(k.hid != 0);
+            QVERIFY2(k.hid != 0 || k.slot >= 0, k.name); // an identity: a HID usage or a lighting slot
             QVERIFY2(names.insert(k.name).second, k.name);
-            QVERIFY2(hids.insert(k.hid).second, k.name);
+            if (k.hid != 0) QVERIFY2(hids.insert(k.hid).second, k.name);
         }
         // Standard USB HID keyboard page usages for the keys game mode needs.
         QCOMPARE(int(keys[*previewKeyIndexByHid(0x1A)].name[0]), int('W'));

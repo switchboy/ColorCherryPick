@@ -10,22 +10,28 @@ struct Spec {
     double w;
     double gapBefore; // empty space before this key, in key units
     double h;
+    int slot;
 };
 
 Spec K(const char *name, std::uint8_t hid, double w = 1.0, double gap = 0.0, double h = 1.0) {
-    return {name, hid, w, gap, h};
+    return {name, hid, w, gap, h, -1};
 }
+
+// A key without a HID usage, identified by its lighting slot (confirmed by eye on the keyboard).
+Spec S(const char *name, int slot, double w = 1.0, double gap = 0.0) { return {name, 0, w, gap, 1.0, slot}; }
 
 // Rows of the drawing. Each row lists the main block first, then the navigation cluster, then
 // the numpad, so the main block keeps its order within a row. Keys that are two rows tall
 // (numpad + and Enter) are listed in the row where they start.
 std::vector<std::vector<Spec>> rows() {
     return {
-        // row 0: Esc, F1..F12, PrtSc ScrLk Pause
-        {K("Esc", 0x29), K("F1", 0x3A, 1, 0.5), K("F2", 0x3B), K("F3", 0x3C), K("F4", 0x3D),
+        // row 0: Esc, Cherry key, F1..F12 (aligned with the number row), PrtSc ScrLk Pause,
+        // then calculator and the media keys above the numpad
+        {K("Esc", 0x29), S("Cherry", 6), K("F1", 0x3A), K("F2", 0x3B), K("F3", 0x3C), K("F4", 0x3D),
          K("F5", 0x3E, 1, 0.5), K("F6", 0x3F), K("F7", 0x40), K("F8", 0x41),
          K("F9", 0x42, 1, 0.5), K("F10", 0x43), K("F11", 0x44), K("F12", 0x45),
-         K("PrtSc", 0x46, 1, 0.75), K("ScrLk", 0x47), K("Pause", 0x48)},
+         K("PrtSc", 0x46, 1, 0.25), K("ScrLk", 0x47), K("Pause", 0x48),
+         S("Calc", 47, 1, 0.25), S("Prev", 108), S("PlayPause", 114), S("Next", 120)},
         // row 1: numbers, Backspace, Ins Home PgUp, NumLk / * -
         {K("`", 0x35), K("1", 0x1E), K("2", 0x1F), K("3", 0x20), K("4", 0x21), K("5", 0x22),
          K("6", 0x23), K("7", 0x24), K("8", 0x25), K("9", 0x26), K("0", 0x27), K("-", 0x2D),
@@ -50,7 +56,7 @@ std::vector<std::vector<Spec>> rows() {
          K("KP1", 0x59, 1, 1.25), K("KP2", 0x5A), K("KP3", 0x5B), K("KPEnter", 0x58, 1, 0, 2)},
         // row 5: bottom row, Left Down Right, 0 .
         {K("LCtrl", 0xE0, 1.25), K("LWin", 0xE3, 1.25), K("LAlt", 0xE2, 1.25), K("Space", 0x2C, 6.25),
-         K("RAlt", 0xE6, 1.25), K("RWin", 0xE7, 1.25), K("Menu", 0x65, 1.25), K("RCtrl", 0xE4, 1.25),
+         K("RAlt", 0xE6, 1.25), S("Fn", 71, 1.25), K("Menu", 0x65, 1.25), K("RCtrl", 0xE4, 1.25),
          K("Left", 0x50, 1, 0.25), K("Down", 0x51), K("Right", 0x4F),
          K("KP0", 0x62, 2, 0.25), K("KP.", 0x63)},
     };
@@ -63,7 +69,7 @@ std::vector<PreviewKey> build() {
         double x = 0;
         for (const Spec &s : table[row]) {
             x += s.gapBefore;
-            keys.push_back({x + s.w / 2, static_cast<double>(row) + s.h / 2, s.w, s.h, s.name, s.hid});
+            keys.push_back({x + s.w / 2, static_cast<double>(row) + s.h / 2, s.w, s.h, s.name, s.hid, s.slot});
             x += s.w;
         }
     }

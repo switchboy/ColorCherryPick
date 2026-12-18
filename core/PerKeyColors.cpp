@@ -30,12 +30,15 @@ FrameResult buildFrame(const KeyColors &colors, const SlotMap &slots) {
     const auto &keys = previewKeys();
     for (std::size_t i = 0; i < keys.size(); ++i) {
         const Rgb color = colors.at(i);
-        const auto slot = slots.find(keys[i].hid);
-        if (slot == slots.end() || slot->second >= proto::kKeySlots) {
+        // Keys without a HID usage carry their slot; the others are looked up by usage.
+        std::optional<std::size_t> slot;
+        if (keys[i].slot >= 0) slot = static_cast<std::size_t>(keys[i].slot);
+        else if (const auto it = slots.find(keys[i].hid); it != slots.end()) slot = it->second;
+        if (!slot || *slot >= proto::kKeySlots) {
             if (!(color == Rgb{})) result.unmapped.push_back(keys[i].name);
             continue;
         }
-        result.frame[slot->second] = color;
+        result.frame[*slot] = color;
     }
     return result;
 }
