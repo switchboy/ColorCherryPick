@@ -17,6 +17,7 @@ struct PreviewParams {
     Rgb color{0, 255, 0};
     bool rainbow = false;
     proto::Speed speed = proto::Speed::Medium;
+    LayoutBounds bounds;   // the box around the keys that are drawn (smaller than the full drawing on a smaller board)
 };
 
 // A simulated key press, in key units and seconds.
@@ -29,7 +30,7 @@ Rgb previewKeyColor(const PreviewParams &params, const PreviewKey &key, double t
                     const std::vector<PreviewPress> &presses);
 
 // How long a press stays relevant for a mode, so callers can drop old ones.
-double previewPressLifetime(proto::Mode mode, proto::Speed speed);
+double previewPressLifetime(proto::Mode mode, proto::Speed speed, const LayoutBounds &bounds = LayoutBounds{});
 
 // Display scaling for the firmware brightness levels (Off = 0 ... Full = 1).
 double previewBrightnessFactor(proto::Brightness brightness);

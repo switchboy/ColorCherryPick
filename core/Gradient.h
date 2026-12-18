@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <vector>
 
+#include "core/Layout.h"
 #include "core/PerKeyColors.h"
 #include "core/PreviewLayout.h"
 #include "core/Rgb.h"
@@ -52,9 +53,11 @@ private:
 
 // Where a key sits along the gradient direction, 0..1. The direction is `angle` degrees (0 = left to right,
 // 90 = top to bottom); the corners of the drawing map to 0 and 1, so every angle uses the full range.
-double gradientParameter(const PreviewKey &key, double angleDegrees);
+double gradientParameter(const PreviewKey &key, double angleDegrees, const LayoutBounds &bounds = LayoutBounds{});
 
 // Colours every drawn key from the gradient.
 void applyGradient(const Gradient &gradient, KeyColors &colors);
+// Only the visible keys of a layout are coloured; the gradient spans the box around them.
+void applyGradient(const Gradient &gradient, KeyColors &colors, const DrawnLayout &layout);
 
 } // namespace ccp

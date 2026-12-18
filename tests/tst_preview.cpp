@@ -201,6 +201,20 @@ private slots:
         QCOMPARE(g.y, 3.5);
         QCOMPARE(g.w, 1.0);
     }
+    void theBoundsOfASmallerLayoutScaleTheMovingEffects() {
+        // A Wave on a layout half as wide repeats at half the width: the same position relative to the box gives the
+        // same colour, so a smaller keyboard shows the whole wave and not just a slice of it.
+        PreviewParams full = params(Mode::Wave, {0, 0, 255}), half = full;
+        half.bounds = LayoutBounds{0, 0, kPreviewWidth / 2, kPreviewHeight};
+        const PreviewKey a = key(kPreviewWidth / 4, 3), b = key(kPreviewWidth / 2, 3); // same relative spot
+        QCOMPARE(previewKeyColor(half, a, 0.7, kNone), previewKeyColor(full, b, 0.7, kNone));
+    }
+    void aSmallerLayoutMakesRipplesReachTheEdgeSooner() {
+        PreviewParams full = params(Mode::Ripples), small = full;
+        small.bounds = LayoutBounds{0, 0, 10, 6};
+        QVERIFY(previewPressLifetime(Mode::Ripples, proto::Speed::Medium, small.bounds) <
+                previewPressLifetime(Mode::Ripples, proto::Speed::Medium));
+    }
     void brightnessFactorIsMonotonic() {
         QCOMPARE(previewBrightnessFactor(proto::Brightness::Off), 0.0);
         QCOMPARE(previewBrightnessFactor(proto::Brightness::Full), 1.0);

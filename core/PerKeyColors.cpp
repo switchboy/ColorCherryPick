@@ -1,5 +1,7 @@
 #include "core/PerKeyColors.h"
 
+#include "core/Layout.h"
+
 namespace ccp {
 
 KeyColors::KeyColors() : m_colors(previewKeys().size()) {}
@@ -25,7 +27,7 @@ std::size_t KeyColors::paint(const std::vector<std::uint8_t> &hids, Rgb color) {
     return painted;
 }
 
-FrameResult buildFrame(const KeyColors &colors, const SlotMap &slots) {
+FrameResult buildFrame(const KeyColors &colors, const SlotMap &slotMap) {
     FrameResult result;
     const auto &keys = previewKeys();
     for (std::size_t i = 0; i < keys.size(); ++i) {
@@ -33,7 +35,7 @@ FrameResult buildFrame(const KeyColors &colors, const SlotMap &slots) {
         // Keys without a HID usage carry their slot; the others are looked up by usage.
         std::optional<std::size_t> slot;
         if (keys[i].slot >= 0) slot = static_cast<std::size_t>(keys[i].slot);
-        else if (const auto it = slots.find(keys[i].hid); it != slots.end()) slot = it->second;
+        else if (const auto it = slotMap.find(keys[i].hid); it != slotMap.end()) slot = it->second;
         if (!slot || *slot >= proto::kKeySlots) {
             if (!(color == Rgb{})) result.unmapped.push_back(keys[i].name);
             continue;
@@ -43,14 +45,41 @@ FrameResult buildFrame(const KeyColors &colors, const SlotMap &slots) {
     return result;
 }
 
-KeyColors keyColorsFromFrame(const proto::Frame &frame, const SlotMap &slots) {
+KeyColors keyColorsFromFrame(const proto::Frame &frame, const SlotMap &slotMap) {
     KeyColors colors;
     const auto &keys = previewKeys();
     for (std::size_t i = 0; i < keys.size(); ++i) {
         std::optional<std::size_t> slot;
         if (keys[i].slot >= 0) slot = static_cast<std::size_t>(keys[i].slot);
-        else if (const auto it = slots.find(keys[i].hid); it != slots.end()) slot = it->second;
+        else if (const auto it = slotMap.find(keys[i].hid); it != slotMap.end()) slot = it->second;
         if (slot && *slot < frame.size()) colors.set(i, frame[*slot]);
+    }
+    return colors;
+}
+
+FrameResult buildFrame(const KeyColors &colors, const DrawnLayout &layout) {
+    FrameResult result;
+    const auto &keys = previewKeys();
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (!layout.isVisible(i)) continue;
+        const Rgb color = colors.at(i);
+        const int slot = layout.keySlot[i];
+        if (slot < 0 || static_cast<std::size_t>(slot) >= proto::kKeySlots) {
+            if (!(color == Rgb{})) result.unmapped.push_back(keys[i].name);
+            continue;
+        }
+        result.frame[static_cast<std::size_t>(slot)] = color;
+    }
+    return result;
+}
+
+KeyColors keyColorsFromFrame(const proto::Frame &frame, const DrawnLayout &layout) {
+    KeyColors colors;
+    const auto &keys = previewKeys();
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (!layout.isVisible(i)) continue;
+        const int slot = layout.keySlot[i];
+        if (slot >= 0 && static_cast<std::size_t>(slot) < frame.size()) colors.set(i, frame[static_cast<std::size_t>(slot)]);
     }
     return colors;
 }

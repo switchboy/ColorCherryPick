@@ -1,6 +1,6 @@
 #pragma once
 
-// Per-key colour editing state and its translation to the keyboard's lighting slots.
+// Per-key colour editing state and its translation to the keyboard's lighting slotMap.
 // No Qt, no I/O. Which slot belongs to which key is NOT known yet (spike S2): until a verified
 // SlotMap exists, buildFrame reports every coloured key as unmapped and the app does not send.
 
@@ -47,10 +47,16 @@ struct FrameResult {
     std::vector<std::string> unmapped; // names of keys that have a colour but no valid slot
 };
 
-FrameResult buildFrame(const KeyColors &colors, const SlotMap &slots);
+FrameResult buildFrame(const KeyColors &colors, const SlotMap &slotMap);
 
 // The inverse: the colours of the drawn keys, from a frame and the slot map. Slots without a drawn key
 // are ignored.
-KeyColors keyColorsFromFrame(const proto::Frame &frame, const SlotMap &slots);
+KeyColors keyColorsFromFrame(const proto::Frame &frame, const SlotMap &slotMap);
+
+struct DrawnLayout;
+// With a layout: only visible keys are written, each to the slot the layout gave it. A visible key that has no slot
+// is reported as unmapped (a bug in the layout must not pass silently); hidden keys are ignored.
+FrameResult buildFrame(const KeyColors &colors, const DrawnLayout &layout);
+KeyColors keyColorsFromFrame(const proto::Frame &frame, const DrawnLayout &layout);
 
 } // namespace ccp

@@ -66,13 +66,13 @@ double strongest(const std::vector<PreviewPress> &presses, double time, F intens
 
 } // namespace
 
-double previewPressLifetime(proto::Mode mode, proto::Speed speed) {
+double previewPressLifetime(proto::Mode mode, proto::Speed speed, const LayoutBounds &bounds) {
     const double f = speedFactor(speed);
     switch (mode) {
-    case proto::Mode::Radiation: return kPreviewWidth / (6.0 * f) + 1.0;
+    case proto::Mode::Radiation: return bounds.width() / (6.0 * f) + 1.0;
     case proto::Mode::Ripples:
         // Worst case: a press in a corner, the front crossing the whole diagonal.
-        return std::hypot(kPreviewWidth, kPreviewHeight) / (kRippleFrontSpeed * f) +
+        return std::hypot(bounds.width(), bounds.height()) / (kRippleFrontSpeed * f) +
                kRippleFadeSeconds / f + 0.5;
     case proto::Mode::SingleKey: return 1.8;
     default: return 0;
@@ -87,13 +87,16 @@ double previewBrightnessFactor(proto::Brightness b) {
 Rgb previewKeyColor(const PreviewParams &p, const PreviewKey &key, double t,
                     const std::vector<PreviewPress> &presses) {
     const double f = speedFactor(p.speed);
+    const LayoutBounds &box = p.bounds;
+    // Moving effects are drawn relative to the box around the visible keys, so a smaller board shows the whole effect.
+    const double relX = key.x - box.minX, relY = key.y - box.minY;
     switch (p.mode) {
     case proto::Mode::Static:
     case proto::Mode::Custom:
         return p.color;
 
     case proto::Mode::Wave: {
-        const double phase = key.x / kPreviewWidth - t * f * 0.5;
+        const double phase = relX / box.width() - t * f * 0.5;
         if (p.rainbow) return fromHue(phase);
         const double k = 0.5 + 0.5 * std::cos(2 * kPi * phase);
         return scaled(p.color, 0.15 + 0.85 * k);
@@ -106,27 +109,27 @@ Rgb previewKeyColor(const PreviewParams &p, const PreviewKey &key, double t,
         return scaled(p.color, 0.05 + 0.95 * k);
     }
     case proto::Mode::Rolling:
-        return fromHue(key.y / kPreviewHeight - t * f * 0.2);
+        return fromHue(relY / box.height() - t * f * 0.2);
 
     case proto::Mode::Curve: {
         // Snake path: even rows left to right, odd rows right to left.
-        const int row = static_cast<int>(key.y);
-        const double along = (row % 2 == 0) ? key.x / kPreviewWidth : 1.0 - key.x / kPreviewWidth;
+        const int row = static_cast<int>(relY);
+        const double along = (row % 2 == 0) ? relX / box.width() : 1.0 - relX / box.width();
         const double pos = row + along;
-        const double head = frac(t * f * 0.2) * kPreviewHeight;
+        const double head = frac(t * f * 0.2) * box.height();
         double d = head - pos;
-        if (d < 0) d += kPreviewHeight;
+        if (d < 0) d += box.height();
         return scaled(p.color, d < 1.5 ? 1.0 - d / 1.5 : 0.0);
     }
     case proto::Mode::Scan: {
-        const double s = (key.x / kPreviewWidth + key.y / kPreviewHeight) / 2.0;
+        const double s = (relX / box.width() + relY / box.height()) / 2.0;
         // Corner to corner and back (one way takes 2.5 s).
         const double d = std::fabs(s - pingPong(t * 0.2));
         return scaled(p.color, 1.0 - d / 0.12);
     }
     case proto::Mode::Radiation: {
         // Only the pressed key's row. A thin front travels outwards, dark behind it.
-        const double life = previewPressLifetime(p.mode, p.speed);
+        const double life = previewPressLifetime(p.mode, p.speed, box);
         return scaled(p.color, strongest(presses, t, [&](const PreviewPress &pr, double age) {
                           if (std::fabs(key.y - pr.y) > 0.5 || age > life) return 0.0;
                           const double front = age * 6.0 * f;
@@ -140,8 +143,8 @@ Rgb previewKeyColor(const PreviewParams &p, const PreviewKey &key, double t,
         const double fade = kRippleFadeSeconds / f;
         return scaled(p.color, strongest(presses, t, [&](const PreviewPress &pr, double age) {
                           double farthest = 0;
-                          for (double cx : {0.0, kPreviewWidth})
-                              for (double cy : {0.0, kPreviewHeight})
+                          for (double cx : {box.minX, box.maxX})
+                              for (double cy : {box.minY, box.maxY})
                                   farthest = std::max(farthest, std::hypot(cx - pr.x, cy - pr.y));
                           const double reach = farthest / (kRippleFrontSpeed * f);
                           const double front = age * kRippleFrontSpeed * f;

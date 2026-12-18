@@ -71,12 +71,12 @@ void Gradient::setStopColor(std::size_t index, Rgb color) {
     if (index < m_stops.size()) m_stops[index].color = color;
 }
 
-double gradientParameter(const PreviewKey &key, double angleDegrees) {
+double gradientParameter(const PreviewKey &key, double angleDegrees, const LayoutBounds &box) {
     const double rad = angleDegrees * kPi / 180.0;
     const double dx = std::cos(rad), dy = std::sin(rad);
     auto along = [&](double x, double y) { return x * dx + y * dy; };
-    const double corners[] = {along(0, 0), along(kPreviewWidth, 0), along(0, kPreviewHeight),
-                              along(kPreviewWidth, kPreviewHeight)};
+    const double corners[] = {along(box.minX, box.minY), along(box.maxX, box.minY), along(box.minX, box.maxY),
+                              along(box.maxX, box.maxY)};
     const double lo = *std::min_element(std::begin(corners), std::end(corners));
     const double hi = *std::max_element(std::begin(corners), std::end(corners));
     return std::clamp((along(key.x, key.y) - lo) / (hi - lo), 0.0, 1.0);
@@ -86,6 +86,13 @@ void applyGradient(const Gradient &gradient, KeyColors &colors) {
     const auto &keys = previewKeys();
     for (std::size_t i = 0; i < keys.size(); ++i)
         colors.set(i, gradient.colorAt(gradientParameter(keys[i], gradient.angle())));
+}
+
+void applyGradient(const Gradient &gradient, KeyColors &colors, const DrawnLayout &layout) {
+    const auto &keys = previewKeys();
+    for (std::size_t i = 0; i < keys.size(); ++i)
+        if (layout.isVisible(i))
+            colors.set(i, gradient.colorAt(gradientParameter(keys[i], gradient.angle(), layout.bounds)));
 }
 
 } // namespace ccp
