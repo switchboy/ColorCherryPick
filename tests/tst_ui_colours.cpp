@@ -297,6 +297,14 @@ private slots:
         child("brightnessSlider")->setProperty("value", 1);
         QCOMPARE(m_gradient->result()->brightness(), 1);
     }
+    void theFooterNamesTheKeyboardAndItsStatus() {
+        QTRY_VERIFY(!m_controller->deviceName().isEmpty());
+        QObject *label = child("deviceLabel");
+        QVERIFY(label);
+        const QString text = label->property("text").toString();
+        QVERIFY2(text.contains("MX BOARD 2.0S FL RGB"), qPrintable(text));
+        QVERIFY2(text.contains("verified"), qPrintable(text));
+    }
     void startsWithThreeSeparateColours() {
         QCOMPARE(colorProp(m_root, "effectColor"), QColor("#00ff00"));
         QCOMPARE(colorProp(m_root, "brushColor"), QColor("#ff0000"));

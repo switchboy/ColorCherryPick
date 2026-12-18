@@ -1,17 +1,22 @@
-# ColorCherryPick: let the logged-in user (uaccess) talk to the keyboard's lighting interface.
+# GENERATED from core/Models.cpp by `make udev-rule`. Do not edit by hand; a test compares this file
+# with the model table.
+#
+# ColorCherryPick: let the logged-in user (uaccess) talk to the lighting interface of the supported
+# Cherry keyboards (docs/MULTI-MODEL-PROPOSAL.md).
 #
 # Scope, deliberately narrow:
-#   - one model:      CHERRY MX BOARD 2.0S (046a:00c4). Add a line per model once it is verified.
-#   - one interface:  interface 1, the vendor control interface. Interface 0 (the boot keyboard
-#                     node, the keystrokes) and raw USB access are NOT opened up.
+#   - only the models of the table that the app supports (verified or probable), not boards without
+#     RGB, the legacy streaming board, mice, or any board in service/bootloader mode;
+#   - one interface: interface 1, the vendor control interface. Interface 0 (the boot keyboard node, the
+#     keystrokes) and raw USB access are NOT opened up;
 #   - hidraw only.
-# Note: interface 1 also carries some keyboard related reports (media keys and similar). The app
-# ignores everything that is not on its own channel (report id 0x04), but any program of your
-# session can read what this rule makes readable.
+# Note: interface 1 also carries some keyboard related reports (media keys and similar). The app ignores
+# everything that is not on its own channel (report id 0x04), but any program of your session can read
+# what this rule makes readable.
 #
 # The ENV{ID_*} values are set by systemd's 60-persistent-hidraw.rules. Do not replace them with
-# ATTRS{idVendor}/ATTRS{bInterfaceNumber}: udev requires all ATTRS keys in one rule to match the
-# same parent device, and these two live on different parents, so such a rule never matches.
+# ATTRS{idVendor}/ATTRS{bInterfaceNumber}: udev requires all ATTRS keys in one rule to match the same
+# parent device, and these two live on different parents, so such a rule never matches.
 #
 # The file must sort BEFORE 73-seat-late.rules, which turns the uaccess tag into an ACL.
-SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="046a", ENV{ID_MODEL_ID}=="00c4", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="046a", ENV{ID_MODEL_ID}=="0079|0083|00ac|00b7|00bb|00c4|00c5|00c7|00d3|00dd|00de|00df|01a6", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"

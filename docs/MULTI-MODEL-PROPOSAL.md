@@ -61,6 +61,8 @@ differs from 1 need an entry in the table (`interface`), verified from `udevadm 
 ## Progress
 - [x] WP1 read-only `readKeyTable()`: core/KeyTable (parse, header-only reply checksum, slot map and consumer keys from the table, the 11 vendor query packets pinned), Hidraw + Fake, simulated-device tests (exact packets, noise, bad checksum, wrong command, timeout), verified on the real 00c4: 0 differences from the golden capture, the map derived from the keyboard equals the hardware-confirmed one
 
+- [x] WP2 model list from upstream's compatibility table (24 rows, MIT, credited in THIRD_PARTY_NOTICES.md): tiers verified / not verified / unsupported (legacy streaming board, mouse, boards without RGB), service-mode PIDs recognised and never written to, udev rule GENERATED from the table (`make udev-rule`, a test compares the file), detected model and status shown in the footer, writes refused for unsupported / unlisted / service-mode devices (no pointless Retry)
+
 ## Work packages (each small, tested, owner-approved before the next)
 1. Backend: read-only `readKeyTable()` (interface extension), Hidraw + Fake, header-only checksum for read replies,
    golden tests from the real 00c4 capture.

@@ -29,7 +29,7 @@ std::string headHex(const proto::Report &r, std::size_t count = 12) {
     return out;
 }
 
-Status openKeyboard(const DiscoveryPaths &paths, int &fd) {
+Status openKeyboard(const DiscoveryPaths &paths, int &fd, std::optional<DeviceInfo> *info) {
     const auto nodes = findCherryControlNodes(paths);
     if (nodes.empty())
         return Status::failure(ErrorCode::DeviceNotFound,
@@ -39,7 +39,10 @@ Status openKeyboard(const DiscoveryPaths &paths, int &fd) {
     const HidrawNode *lastTried = nullptr;
     for (const auto &node : nodes) {
         fd = ::open(node.devPath.c_str(), O_RDWR | O_CLOEXEC);
-        if (fd >= 0) return Status::success();
+        if (fd >= 0) {
+            if (info) *info = DeviceInfo{node.vendorId, node.productId};
+            return Status::success();
+        }
         lastErrno = errno;
         lastTried = &node;
     }
@@ -57,7 +60,9 @@ Status openKeyboard(const DiscoveryPaths &paths, int &fd) {
 HidrawBackend::HidrawBackend(Options options) : m_options(std::move(options)) {
     m_options.timeoutMs = std::clamp(m_options.timeoutMs, 0, 60000);
     if (!m_options.opener) {
-        m_options.opener = [paths = m_options.discovery](int &fd) { return openKeyboard(paths, fd); };
+        m_options.opener = [paths = m_options.discovery, info = &m_device](int &fd) {
+            return openKeyboard(paths, fd, info);
+        };
     }
 }
 

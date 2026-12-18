@@ -37,6 +37,16 @@ This installs the binary, desktop entry, icon, licence and the udev rule.
 Afterwards run `sudo udevadm control --reload` and replug the keyboard once.
 When running from the build tree, copy the rule to `/etc/udev/rules.d/` yourself.
 
+## Supported keyboards
+The model list comes from [cherryrgb-rs](https://github.com/skraus-dev/cherryrgb-rs) (MIT, see THIRD_PARTY_NOTICES.md).
+- **Verified:** CHERRY MX BOARD 2.0S FL RGB (the author's), and the boards upstream has tested: MX BOARD 3.0S FL RGB,
+  G80 3000 TKL RGB, G80 3000N TKL/FL RGB, MX BOARD 10.0N FL RGB.
+- **Not verified:** the other RGB boards of the list (for example MX BOARD 8.0 TKL RGB). They use the same protocol and are
+  allowed, with a notice in the app. If yours works (or does not), please say so.
+- **Unsupported:** boards without RGB backlight, the legacy MX BOARD 6.0 RGB (it needs continuous streaming), mice, and any board
+  in service/bootloader mode (the app never writes to those).
+The udev rule is generated from the table (`make udev-rule`); the app shows which model it found and its status.
+
 ## Privacy
 The app talks to the keyboard through one hidraw node (interface 1, the vendor control interface)
 and only ever looks at reports on its own channel (report id 0x04). Reports of other kinds that

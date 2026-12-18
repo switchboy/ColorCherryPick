@@ -23,18 +23,20 @@ class TstKeyboardController : public QObject {
 
     std::atomic<FakeBackend *> m_fake{nullptr};
     std::atomic<bool> m_present{true};
+    std::atomic<int> m_pid{0x00C4}; // the product id the fake keyboard reports
 
     KeyboardController::BackendFactory factory() {
         return [this] {
             auto fake = std::make_unique<FakeBackend>();
             fake->setDevicePresent(m_present);
+            fake->setDevice({0x046a, static_cast<std::uint16_t>(m_pid.load())});
             m_fake = fake.get();
             return fake;
         };
     }
 
 private slots:
-    void init() { m_fake = nullptr; m_present = true; }
+    void init() { m_fake = nullptr; m_present = true; m_pid = 0x00C4; }
 
     void connectsOnStartup() {
         KeyboardController c(factory(), 0);
@@ -434,6 +436,79 @@ private slots:
         QCOMPARE(frames.count(), 0);
         c.retry();                       // the retry succeeds and is announced once
         QTRY_COMPARE(effects.count(), 1);
+    }
+    // --- which keyboard is this, and may we write to it? ------------------------------------------
+    void aVerifiedModelIsNamedAndNotFlagged() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(c.connected());
+        QTRY_COMPARE(c.deviceName(), QString("MX BOARD 2.0S FL RGB"));
+        QCOMPARE(c.deviceStatus(), QString("verified"));
+        QVERIFY(c.deviceNote().isEmpty());
+    }
+    void anUnverifiedModelIsAllowedWithANotice() {
+        m_pid = 0x00B7; // MX BOARD 8.0 TKL RGB: probable
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.deviceStatus(), QString("not verified"));
+        QVERIFY(!c.deviceNote().isEmpty());
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        QCOMPARE(m_fake.load()->applied().size(), std::size_t(1)); // it may be written to
+    }
+    void anUnsupportedModelIsNeverWrittenToAndTheUserIsTold() {
+        m_pid = 0x00B8; // the legacy streaming board
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.deviceStatus(), QString("unsupported"));
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2);
+        QTRY_VERIFY(!c.busy());
+        PerKeyEditor editor;
+        editor.fill(Qt::red);
+        c.applyPerKey(&editor);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->applied().empty());
+        QVERIFY(m_fake.load()->frames().empty());
+        QVERIFY(c.problem());
+        QVERIFY(c.errorText().contains("stream"));
+        QVERIFY(!c.canRetry()); // retrying a refusal would only refuse again
+    }
+    void aBoardInServiceModeIsNeverWrittenTo() {
+        m_pid = 0x00E0; // alternate id of the G80 3000N TKL RGB: service/bootloader mode
+        KeyboardController c(factory(), 0);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->applied().empty());
+        QVERIFY(c.errorText().contains("service"));
+    }
+    void anUnlistedDeviceIsRefused() {
+        m_pid = 0x1234;
+        KeyboardController c(factory(), 0);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->applied().empty());
+        QVERIFY(c.errorText().contains("046a:1234"));
+        QCOMPARE(c.deviceStatus(), QString("unsupported"));
+        QVERIFY(c.deviceName().contains("046a:1234"));
+    }
+    void aRefusedWriteDoesNotBreakTheNextOneOnASupportedBoard() {
+        m_pid = 0x00B8;
+        KeyboardController c(factory(), 0);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.problem());
+        m_pid = 0x00C4;       // a supported keyboard is plugged in instead
+        m_fake.load()->setDevice({0x046a, 0x00C4});
+        c.apply(Qt::green, 2);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(!c.problem());
+        QCOMPARE(m_fake.load()->applied().size(), std::size_t(1));
+    }
+    void theDeviceDisappearsFromTheUiWhenTheKeyboardDoes() {
+        KeyboardController c(factory(), 20);
+        QTRY_COMPARE(c.deviceStatus(), QString("verified"));
+        m_fake.load()->setDevicePresent(false);
+        QTRY_VERIFY(!c.connected());
+        QTRY_VERIFY(c.deviceName().isEmpty());
     }
     void busySignalsToggle() {
         KeyboardController c(factory(), 0);

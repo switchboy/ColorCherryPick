@@ -4,6 +4,7 @@
 
 #include "app/PerKeyEditor.h"
 #include "core/ModeInfo.h"
+#include "core/Models.h"
 
 namespace ccp {
 
@@ -20,20 +21,29 @@ public slots:
     void connectDevice() {
         if (!m_backend) return fail();
         const Status s = m_backend->open();
+        if (s.ok()) announceDevice();
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
     void applyEffect(const ccp::proto::Effect &effect) {
         if (!m_backend) return fail();
         Status s = m_backend->open();
-        if (s.ok()) s = m_backend->applyEffect(effect);
+        if (s.ok()) {
+            announceDevice();
+            if (refuse()) return;
+            s = m_backend->applyEffect(effect);
+        }
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
     void applyFrame(const ccp::FrameRequest &request) {
         if (!m_backend) return fail();
         Status s = m_backend->open();
-        if (s.ok()) s = m_backend->applyFrame(request.frame, request.brightness);
+        if (s.ok()) {
+            announceDevice();
+            if (refuse()) return;
+            s = m_backend->applyFrame(request.frame, request.brightness);
+        }
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -46,6 +56,7 @@ public slots:
         }
         m_backend->close();
         const Status s = m_backend->open();
+        if (s.ok()) announceDevice();
         emit probed(m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -54,8 +65,23 @@ public slots:
 signals:
     void finished(bool ok, bool connected, const QString &message);
     void probed(bool connected, const QString &message);
+    void refused(const QString &reason);          // the model is not one we may write to: nothing was sent
+    void deviceSeen(int vendorId, int productId);
 
 private:
+    void announceDevice() {
+        if (const auto d = m_backend->device()) emit deviceSeen(d->vendorId, d->productId);
+    }
+    // Lighting is only ever written to supported models, never to a board in service mode.
+    bool refuse() {
+        const auto d = m_backend->device();
+        if (!d) return false; // a backend that cannot tell (an injected opener) is trusted
+        const auto why = writeBlockReason(d->productId);
+        if (!why) return false;
+        emit refused(QString::fromStdString(*why));
+        return true;
+    }
+
     static inline const QString kNoBackend = QStringLiteral("No keyboard backend available");
     void fail() { emit finished(false, false, kNoBackend); }
 
@@ -74,6 +100,8 @@ KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalM
     connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
     connect(m_worker, &BackendWorker::finished, this, &KeyboardController::onFinished);
     connect(m_worker, &BackendWorker::probed, this, &KeyboardController::onProbed);
+    connect(m_worker, &BackendWorker::refused, this, &KeyboardController::onRefused);
+    connect(m_worker, &BackendWorker::deviceSeen, this, &KeyboardController::onDeviceSeen);
     m_thread.start();
 
     if (pollIntervalMs > 0) {
@@ -191,11 +219,32 @@ void KeyboardController::setError(const QString &error, bool sticky) {
     }
 }
 
+void KeyboardController::clearDevice() {
+    if (m_deviceName.isEmpty() && m_deviceStatus.isEmpty() && m_deviceNote.isEmpty()) return;
+    m_deviceName.clear();
+    m_deviceStatus.clear();
+    m_deviceNote.clear();
+    emit deviceChanged();
+}
+
+void KeyboardController::onDeviceSeen(int vendorId, int productId) {
+    Q_UNUSED(vendorId) // always Cherry: discovery only returns vendor 046a
+    const DeviceDescription d = describeDevice(static_cast<std::uint16_t>(productId));
+    const QString name = QString::fromStdString(d.name), status = QString::fromStdString(d.status),
+                  note = QString::fromStdString(d.note);
+    if (name == m_deviceName && status == m_deviceStatus && note == m_deviceNote) return;
+    m_deviceName = name;
+    m_deviceStatus = status;
+    m_deviceNote = note;
+    emit deviceChanged();
+}
+
 void KeyboardController::updateConnection(bool connected, const QString &error, bool sticky) {
     if (m_connected != connected) {
         m_connected = connected;
         emit connectedChanged();
     }
+    if (!connected) clearDevice();
     setError(error, sticky);
     if (problem() != m_lastProblem) {
         m_lastProblem = problem();
@@ -216,6 +265,13 @@ void KeyboardController::onProbed(bool connected, const QString &message) {
     updateConnection(connected, connected ? QString() : message, false);
 }
 
+void KeyboardController::onRefused(const QString &reason) {
+    // Nothing was written, so there is nothing to retry: only tell the user why.
+    m_inFlight.reset();
+    updateConnection(true, reason, true);
+    finishRequest();
+}
+
 void KeyboardController::onFinished(bool ok, bool connected, const QString &message) {
     // A finished write either succeeded (nothing to retry) or failed (remember it, so Retry
     // can send exactly the same thing). A plain Reconnect has no effect attached.
@@ -228,7 +284,11 @@ void KeyboardController::onFinished(bool ok, bool connected, const QString &mess
     }
     m_inFlight.reset();
     updateConnection(connected, ok ? QString() : message, !ok && connected);
+    finishRequest();
+}
 
+// The next waiting request goes out, or the controller is idle again.
+void KeyboardController::finishRequest() {
     if (m_pending) {
         const Pending p = *m_pending;
         m_pending.reset();

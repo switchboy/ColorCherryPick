@@ -28,6 +28,9 @@ public:
     Status open() override;
     void close() override;
     bool isOpen() const override { return m_fd >= 0; }
+    std::optional<DeviceInfo> device() const override {
+        return (m_fd >= 0 && m_device) ? m_device : std::nullopt;
+    }
     Status applyEffect(const proto::Effect &effect) override;
     Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) override;
     Status readKeyTable(KeyTable &out) override;
@@ -48,6 +51,7 @@ private:
 
     Options m_options;
     int m_fd = -1;
+    std::optional<DeviceInfo> m_device; // set by the default opener
 };
 
 } // namespace ccp

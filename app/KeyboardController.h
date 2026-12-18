@@ -41,6 +41,10 @@ class KeyboardController : public QObject {
     Q_PROPERTY(bool problem READ problem NOTIFY problemChanged)
     // True when the last Apply failed and can be sent again with the same settings.
     Q_PROPERTY(bool canRetry READ canRetry NOTIFY canRetryChanged)
+    // Which keyboard is connected and what we know about the model (docs/MULTI-MODEL-PROPOSAL.md).
+    Q_PROPERTY(QString deviceName READ deviceName NOTIFY deviceChanged)
+    Q_PROPERTY(QString deviceStatus READ deviceStatus NOTIFY deviceChanged) // verified / not verified / unsupported
+    Q_PROPERTY(QString deviceNote READ deviceNote NOTIFY deviceChanged)
 
 public:
     using BackendFactory = std::function<std::unique_ptr<KeyboardBackend>()>;
@@ -56,6 +60,9 @@ public:
     QString errorText() const { return m_errorText; }
     bool problem() const { return !m_connected || !m_errorText.isEmpty(); }
     bool canRetry() const { return m_lastFailed.has_value(); }
+    QString deviceName() const { return m_deviceName; }
+    QString deviceStatus() const { return m_deviceStatus; }
+    QString deviceNote() const { return m_deviceNote; }
 
     // Static colour; brightness 0 (off) .. 4 (full). Opens the device first if needed.
     // If a request is already running, the newest one waits and replaces any older waiting one.
@@ -78,6 +85,7 @@ signals:
     void errorTextChanged();
     void problemChanged();
     void canRetryChanged();
+    void deviceChanged();
     // A write the keyboard accepted, so listeners (the app's state store) may remember it.
     void effectApplied(const ccp::proto::Effect &effect);
     void frameApplied(const ccp::FrameRequest &request);
@@ -91,6 +99,8 @@ signals:
 private slots:
     void onFinished(bool ok, bool connected, const QString &message);
     void onProbed(bool connected, const QString &message);
+    void onRefused(const QString &reason);
+    void onDeviceSeen(int vendorId, int productId);
     void pollTick();
 
 private:
@@ -101,6 +111,8 @@ private:
 
     void submit(const Request &request);
     void refreshProblem();
+    void finishRequest();
+    void clearDevice();
     void setBusy(bool busy);
     // `sticky` errors (the last action failed while the keyboard stayed connected) are not
     // cleared by a successful background probe, only by the next action.
@@ -116,6 +128,7 @@ private:
     bool m_errorSticky = false;
     bool m_lastProblem = true;
     QString m_errorText;
+    QString m_deviceName, m_deviceStatus, m_deviceNote;
     std::optional<Pending> m_pending;
     std::optional<Request> m_inFlight;   // what the worker is writing right now
     std::optional<Request> m_lastFailed; // kept so Retry can replay it

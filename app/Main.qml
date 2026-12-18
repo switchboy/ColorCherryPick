@@ -413,11 +413,25 @@ ApplicationWindow {
 
         RowLayout {
             Layout.fillWidth: true
-            Label {
-                visible: root.restored
-                text: qsTr("Showing what this app last sent. The keyboard cannot be read back.")
-                font.italic: true
-                opacity: 0.6
+            ColumnLayout {
+                spacing: 2
+                Label {
+                    objectName: "deviceLabel"
+                    visible: root.controller.deviceName.length > 0
+                    text: root.controller.deviceName + " \u00b7 " + root.controller.deviceStatus
+                          + (root.controller.deviceNote.length > 0 && root.controller.deviceStatus !== "verified"
+                             ? " \u2014 " + root.controller.deviceNote : "")
+                    color: root.controller.deviceStatus === "verified" ? root.palette.text : "#e67e22"
+                    opacity: root.controller.deviceStatus === "verified" ? 0.6 : 1.0
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: 560
+                }
+                Label {
+                    visible: root.restored
+                    text: qsTr("Showing what this app last sent. The keyboard cannot be read back.")
+                    font.italic: true
+                    opacity: 0.6
+                }
             }
             Item { Layout.fillWidth: true }
             Button {

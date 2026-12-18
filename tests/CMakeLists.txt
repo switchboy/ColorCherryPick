@@ -14,6 +14,8 @@ ccp_add_test(tst_fake_backend)
 ccp_add_test(tst_mode_info)
 ccp_add_test(tst_preview)
 ccp_add_test(tst_per_key)
+ccp_add_test(tst_models)
+target_compile_definitions(tst_models PRIVATE CCP_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 ccp_add_test(tst_key_table)
 ccp_add_test(tst_gradient)
 ccp_add_test(tst_key_slots)
@@ -69,7 +71,7 @@ set(CCP_UDEV_RULE ${PROJECT_SOURCE_DIR}/packaging/udev/70-cherry-rgb.rules)
 add_test(NAME udev_rule_scope COMMAND sh -c "\
   rule=\"${CCP_UDEV_RULE}\"; \
   ! grep -v '^ *#' \"$rule\" | grep -q 'SUBSYSTEM==\"usb\"' || { echo 'rule grants raw USB access'; exit 1; }; \
-  grep -v '^ *#' \"$rule\" | grep -q 'ENV{ID_MODEL_ID}==\"00c4\"' || { echo 'rule is not limited to model 00c4'; exit 1; }; \
+  grep -v '^ *#' \"$rule\" | grep -q 'ENV{ID_MODEL_ID}==\"[0-9a-f|]*00c4' || { echo 'rule must list the 00c4 and only models from the table'; exit 1; }; \
   grep -v '^ *#' \"$rule\" | grep -q 'ENV{ID_USB_INTERFACE_NUM}==\"01\"' || { echo 'rule is not limited to interface 1'; exit 1; }; \
   ! grep -v '^ *#' \"$rule\" | grep -q 'ATTRS{' || { echo 'ATTRS keys must match one parent, use ENV{ID_*} instead'; exit 1; }")
 find_program(CCP_UDEVADM udevadm)

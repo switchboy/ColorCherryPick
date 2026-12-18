@@ -22,6 +22,7 @@ endif()
 # core/ must stay free of Qt so it is testable and reusable headless.
 add_subdirectory(core)
 add_subdirectory(backend)
+add_subdirectory(tools)
 
 if(CCP_BUILD_APP)
   add_subdirectory(app)

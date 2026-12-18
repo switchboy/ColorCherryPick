@@ -11,7 +11,7 @@ BUILD_DIR  ?= build
 BUILD_TYPE ?= Release
 GENERATOR  ?= $(shell command -v ninja >/dev/null 2>&1 && echo Ninja || echo "Unix Makefiles")
 
-.PHONY: all configure build test install uninstall clean
+.PHONY: all configure build test install uninstall clean udev-rule
 
 all: build
 
@@ -46,6 +46,10 @@ uninstall:
 		echo "The last install used DESTDIR='$$dest', not '$(DESTDIR)'. Refusing."; exit 1; fi; \
 	echo "Removing from '$${dest:-/}':"; \
 	while IFS= read -r f || [ -n "$$f" ]; do rm -fv -- "$$dest$$f"; done < $(BUILD_DIR)/install_manifest.txt
+
+# Regenerates the udev rule from the model table (core/Models.cpp). A test fails if the file is out of date.
+udev-rule: build
+	$(BUILD_DIR)/tools/ccp-gen-udev-rule > packaging/udev/70-cherry-rgb.rules
 
 clean:
 	rm -rf $(BUILD_DIR)

@@ -6,6 +6,8 @@
 // timeout expires. Callers (the app) run them off the UI thread and show a busy
 // indicator meanwhile. A backend instance is used from one thread at a time.
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -25,6 +27,12 @@ enum class ErrorCode {
     ProtocolError,    // device answered, but with an invalid or unexpected report
     InvalidArgument,  // request cannot be sent (for example Mode::Custom via applyEffect)
     Unsupported,      // this backend or device cannot do that
+};
+
+// Which USB device is open. The product id is what the model table is keyed by.
+struct DeviceInfo {
+    std::uint16_t vendorId = 0;
+    std::uint16_t productId = 0;
 };
 
 class Status {
@@ -59,6 +67,9 @@ public:
     virtual void close() = 0;
 
     virtual bool isOpen() const = 0;
+
+    // The device that is open, if the backend knows (nullopt when closed or when it cannot tell).
+    virtual std::optional<DeviceInfo> device() const = 0;
 
     // Sets a firmware mode (static, wave, ripples, ...). Mode::Custom is rejected
     // with InvalidArgument; use applyFrame. Returns NotConnected if not open.

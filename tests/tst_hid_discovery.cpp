@@ -128,6 +128,27 @@ private slots:
         QVERIFY(s.message().find("hidraw7") != std::string::npos);
         QVERIFY(s.message().find("udev") != std::string::npos);
     }
+    void theOpenedDeviceIsReportedWithItsIds() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw3", "0003:0000046A:000000B7", kVendorDescriptor); // an 8.0 TKL
+        QDir().mkpath(root + "/dev");
+        QFile node(root + "/dev/hidraw3");
+        QVERIFY(node.open(QIODevice::WriteOnly));
+        node.close();
+        HidrawBackend::Options o;
+        o.discovery.sysClassHidraw = (root + "/sys").toStdString();
+        o.discovery.devRoot = (root + "/dev").toStdString();
+        HidrawBackend b(o);
+        QVERIFY(!b.device().has_value()); // nothing open yet
+        QVERIFY(b.open().ok());
+        QVERIFY(b.device().has_value());
+        QCOMPARE(b.device()->vendorId, std::uint16_t(0x046a));
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00B7));
+        b.close();
+        QVERIFY(!b.device().has_value());
+    }
     void discoveryHandlesMissingSysfs() {
         DiscoveryPaths paths;
         paths.sysClassHidraw = "/nonexistent/for/sure";

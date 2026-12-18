@@ -89,6 +89,16 @@ private slots:
         QCOMPARE(b.readKeyTable(out).code(), ErrorCode::IoError);
         QVERIFY(!b.isOpen());
     }
+    void theDeviceIsReportedOnlyWhileOpen() {
+        FakeBackend b;
+        QVERIFY(!b.device().has_value());
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00C4)); // an unconfigured fake is a 00c4
+        b.setDevice({0x046a, 0x00B7});
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00B7));
+        b.close();
+        QVERIFY(!b.device().has_value());
+    }
     void missingDeviceFailsOpen() {
         FakeBackend b;
         b.setDevicePresent(false);
