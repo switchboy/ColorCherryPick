@@ -37,7 +37,7 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] E2b: verified slot map, real layout (Cherry key, calculator, media keys, Fn), per-key Apply wired through the controller (one frame per Apply, retryable); owner checked: Apply is a 1:1 copy of the picture, brightness scales the whole frame
 - [x] E2c owner feedback: base colour. Brush and Base swatches (the one picker edits the selected one), Fill all with base, right-click paints a key back to the base colour. Headless UI integration test drives the real Main.qml (tests/tst_ui_colours.cpp)
 - [x] E3 remember the last applied settings (the keyboard cannot be read back): app/StateStore (JSON, atomic write, tolerant load), saved only after a successful write, restored into the tabs and controls; fake keyboard and smoke tests never touch the real file
-- [ ] E4 gradients on the per-key screen (2..6 colour stops, draggable positions, angle), computed per key and sent as one frame
+- [x] E4 gradient tab: 2..6 colour stops with draggable markers on a bar, angle, live preview on the full layout; computed per key and sent as one per-key frame; own preview so hand-painted keys are never overwritten; 'Edit these keys' copies into the per-key tab. Real mouse drags are tested headlessly (found a real bug: a list model rebuilt the dragged marker mid-drag)
 - [ ] M-multi multi-model support: docs/MULTI-MODEL-PROPOSAL.md (needs the owner's decisions)
 - [ ] (old entry) after spike S2: HID usage -> lighting slot map from the keyboard's own read-only answers; enable per-key Apply; first per-key write on hardware (owner present)
 - [ ] E2 (older entry) per-key editor; E2 per-key editor with whole-keyboard default + per-key toggle (docs/EFFECTS-PROPOSAL.md)

@@ -8,8 +8,10 @@ ApplicationWindow {
     required property var catalog
     required property var animator
     required property var editor
+    required property var gradient   // GradientEditor: the gradient tab's stops, angle and own preview
     property int initialIndex: 0
     property bool startPerKey: false
+    property bool startGradient: false
     // Start values: the last settings this app applied (the keyboard cannot be read back).
     property bool restored: false
     property color initialEffectColor: "#00ff00"
@@ -22,15 +24,26 @@ ApplicationWindow {
     property color brushColor: "#ff0000"    // per key: what a click paints
     property color baseColor: "#0000ff"     // per key: the solid colour "Fill all" lays down
     property bool editingBase: false
+    property int selectedStop: 0                // gradient tab: which marker the picker edits
     // A function, not a binding: the change handlers below run at the moment a target changes, and a
     // binding may not have been re-evaluated yet by then (it would hand the picker the OLD colour).
-    function activeColor() { return perKey ? (editingBase ? baseColor : brushColor) : effectColor }
+    function stopColor(i) {
+        const stops = gradient.stops
+        return (i >= 0 && i < stops.length) ? stops[i].color : "#ffffff"
+    }
+    function activeColor() {
+        if (gradientTab) return stopColor(selectedStop)
+        return perKey ? (editingBase ? baseColor : brushColor) : effectColor
+    }
     function setActiveColor(c) {
-        if (perKey) { if (editingBase) baseColor = c; else brushColor = c }
+        if (gradientTab) gradient.setStopColor(selectedStop, c)
+        else if (perKey) { if (editingBase) baseColor = c; else brushColor = c }
         else effectColor = c
     }
     onPerKeyChanged: picker.setColor(activeColor())
+    onGradientTabChanged: picker.setColor(activeColor())
     onEditingBaseChanged: picker.setColor(activeColor())
+    onSelectedStopChanged: picker.setColor(activeColor())
 
     width: 980
     height: 880
@@ -44,8 +57,10 @@ ApplicationWindow {
     readonly property var speedNames: [qsTr("Very slow"), qsTr("Slow"), qsTr("Medium"),
                                        qsTr("Fast"), qsTr("Very fast")]
     readonly property var info: catalog.modes[modeBox.currentIndex]
-    // Whole keyboard (one effect for all keys) is the default; per key is the other tab.
+    // Whole keyboard (one effect for all keys) is the default tab; per key and gradient are the others.
+    readonly property bool effectsTab: modeTabs.currentIndex === 0
     readonly property bool perKey: modeTabs.currentIndex === 1
+    readonly property bool gradientTab: modeTabs.currentIndex === 2
     readonly property bool showColor: info.usesColor && !(info.supportsRainbow && rainbowSwitch.checked)
     // The slider reads left (slow) to right (fast); the firmware value counts the other way.
     readonly property int firmwareSpeed: info.supportsSpeed ? 4 - speedSlider.value : 2
@@ -59,7 +74,8 @@ ApplicationWindow {
     Binding { target: root.animator; property: "speed"; value: root.firmwareSpeed }
     Binding { target: root.animator; property: "brightness"; value: brightness.value }
     Binding { target: root.animator; property: "running"
-              value: root.visible && root.visibility !== Window.Minimized && !root.perKey }
+              value: root.visible && root.visibility !== Window.Minimized && root.effectsTab }
+    Binding { target: root.gradient.result; property: "brightness"; value: brightness.value }
     Binding { target: root.editor; property: "brightness"; value: brightness.value }
 
     ColumnLayout {
@@ -101,16 +117,19 @@ ApplicationWindow {
             id: modeTabs
             objectName: "modeTabs"
             Layout.alignment: Qt.AlignHCenter
-            currentIndex: root.startPerKey ? 1 : 0
+            currentIndex: root.startGradient ? 2 : (root.startPerKey ? 1 : 0)
             TabButton { text: qsTr("Whole keyboard") }
             TabButton { text: qsTr("Per key") }
+            TabButton { objectName: "gradientTabButton"; text: qsTr("Gradient") }
         }
 
         Label {
             Layout.alignment: Qt.AlignHCenter
-            text: root.perKey
-                  ? qsTr("Click keys to paint them with the brush colour. Nothing is sent until you press Apply.")
-                  : qsTr("Preview: an approximation of the effect. Nothing is sent until you press Apply.")
+            text: root.gradientTab
+                  ? qsTr("Drag the markers to move the colours, click one to edit its colour. Nothing is sent until you press Apply.")
+                  : root.perKey
+                    ? qsTr("Click keys to paint them with the brush colour. Nothing is sent until you press Apply.")
+                    : qsTr("Preview: an approximation of the effect. Nothing is sent until you press Apply.")
             opacity: 0.7
         }
 
@@ -121,12 +140,14 @@ ApplicationWindow {
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredHeight: implicitHeight
             keys: root.animator.keys
-            colors: root.perKey ? root.editor.colors : root.animator.colors
+            colors: root.gradientTab ? root.gradient.result.colors
+                                     : (root.perKey ? root.editor.colors : root.animator.colors)
             unitsWide: root.animator.width
             unitsHigh: root.animator.height
             onKeyPressed: (index, button) => {
                 // Left click paints with the brush, right click with the base colour (an eraser
                 // back to the base). In the effects tab any click is a simulated key press.
+                if (root.gradientTab) return   // the gradient is not painted by hand
                 if (root.perKey)
                     root.editor.paint(index, button === Qt.RightButton ? root.baseColor : root.brushColor)
                 else root.animator.press(index)
@@ -135,7 +156,7 @@ ApplicationWindow {
 
         Label {
             Layout.alignment: Qt.AlignHCenter
-            visible: !root.perKey && root.info.reactive
+            visible: root.effectsTab && root.info.reactive
             text: qsTr("This effect reacts to key presses. The preview presses G for you; click keys to try your own.")
             font.italic: true
             opacity: 0.8
@@ -152,6 +173,21 @@ ApplicationWindow {
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 spacing: 10
+
+                // Gradient: the bar with its draggable markers; the picker edits the selected marker.
+                GradientBar {
+                    objectName: "gradientBarItem"
+                    visible: root.gradientTab
+                    Layout.fillWidth: true
+                    gradient: root.gradient
+                    selectedStop: root.selectedStop
+                    onStopSelected: (index) => root.selectedStop = index
+                }
+                Label {
+                    visible: root.gradientTab
+                    text: qsTr("Colour %1 of %2").arg(root.selectedStop + 1).arg(root.gradient.stops.length)
+                    opacity: 0.8
+                }
 
                 // Per key: two colours, the picker edits the selected one.
                 RowLayout {
@@ -190,13 +226,13 @@ ApplicationWindow {
                     id: picker
                     objectName: "picker"
                     Layout.fillWidth: true
-                    visible: root.perKey || root.showColor
+                    visible: root.perKey || root.gradientTab || (root.effectsTab && root.showColor)
                     Component.onCompleted: setColor(root.activeColor())
                     onValueChanged: root.setActiveColor(value)
                 }
                 Label {
                     Layout.fillWidth: true
-                    visible: !root.perKey && !root.showColor
+                    visible: root.effectsTab && !root.showColor
                     wrapMode: Text.WordWrap
                     opacity: 0.7
                     text: root.info.usesColor
@@ -213,11 +249,11 @@ ApplicationWindow {
                 spacing: 10
 
                 // --- whole keyboard ---
-                Label { visible: !root.perKey; text: qsTr("Effect") }
+                Label { visible: root.effectsTab; text: qsTr("Effect") }
                 ComboBox {
                     id: modeBox
                     objectName: "modeBox"
-                    visible: !root.perKey
+                    visible: root.effectsTab
                     Layout.fillWidth: true
                     model: root.catalog.modes
                     textRole: "name"
@@ -225,7 +261,7 @@ ApplicationWindow {
                 }
                 Label {
                     Layout.fillWidth: true
-                    visible: !root.perKey
+                    visible: root.effectsTab
                     wrapMode: Text.WordWrap
                     opacity: 0.75
                     text: root.info.description
@@ -234,20 +270,81 @@ ApplicationWindow {
                     id: rainbowSwitch
                     objectName: "rainbowSwitch"
                     checked: root.initialRainbow
-                    visible: !root.perKey && root.info.supportsRainbow
+                    visible: root.effectsTab && root.info.supportsRainbow
                     text: qsTr("Rainbow colours")
                 }
                 Label {
-                    visible: !root.perKey && root.info.supportsSpeed
+                    visible: root.effectsTab && root.info.supportsSpeed
                     text: qsTr("Speed: %1").arg(root.speedNames[speedSlider.value])
                 }
                 Slider {
                     id: speedSlider
                     objectName: "speedSlider"
-                    visible: !root.perKey && root.info.supportsSpeed
+                    visible: root.effectsTab && root.info.supportsSpeed
                     Layout.fillWidth: true
                     from: 0; to: 4; stepSize: 1; snapMode: Slider.SnapAlways
                     value: root.initialSpeedValue
+                }
+
+                // --- gradient ---
+                RowLayout {
+                    visible: root.gradientTab
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Button {
+                        objectName: "addStop"
+                        Layout.fillWidth: true
+                        text: qsTr("Add colour")
+                        enabled: root.gradient.canAdd
+                        onClicked: {
+                            const i = root.gradient.addStop()
+                            if (i >= 0) { root.selectedStop = i; picker.setColor(root.activeColor()) }
+                        }
+                    }
+                    Button {
+                        objectName: "removeStop"
+                        Layout.fillWidth: true
+                        text: qsTr("Remove colour")
+                        enabled: root.gradient.canRemove
+                        onClicked: {
+                            root.gradient.removeStop(root.selectedStop)
+                            root.selectedStop = Math.min(root.selectedStop, root.gradient.stops.length - 1)
+                            picker.setColor(root.activeColor())
+                        }
+                    }
+                }
+                Label { visible: root.gradientTab; text: qsTr("Angle: %1°").arg(Math.round(root.gradient.angle)) }
+                Slider {
+                    objectName: "angleSlider"
+                    visible: root.gradientTab
+                    Layout.fillWidth: true
+                    from: 0; to: 360; stepSize: 5; snapMode: Slider.SnapAlways
+                    value: root.gradient.angle
+                    onMoved: root.gradient.angle = value
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.gradientTab
+                    wrapMode: Text.WordWrap
+                    opacity: 0.75
+                    text: qsTr("0° runs left to right, 90° top to bottom. Up to six colours. Put two markers on the same spot for a hard edge.")
+                }
+                Button {
+                    objectName: "editKeys"
+                    visible: root.gradientTab
+                    Layout.fillWidth: true
+                    text: qsTr("Edit these keys on the Per key tab")
+                    onClicked: {
+                        root.editor.copyFrom(root.gradient.result)
+                        modeTabs.currentIndex = 1
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.gradientTab && !root.gradient.result.canApply
+                    wrapMode: Text.WordWrap
+                    color: "#e67e22"
+                    text: root.gradient.result.applyBlockedReason
                 }
 
                 // --- per key ---
@@ -327,10 +424,15 @@ ApplicationWindow {
                 objectName: "applyButton"
                 text: qsTr("Apply to keyboard")
                 highlighted: true
-                enabled: !root.controller.busy && (!root.perKey || root.editor.canApply)
+                enabled: !root.controller.busy
+                         && (root.gradientTab ? root.gradient.result.canApply : (!root.perKey || root.editor.canApply))
                 onClicked: {
                     // Per-key colours go out as one frame, never as a whole-keyboard effect:
                     // that would light every key with the brush colour.
+                    if (root.gradientTab) {
+                        root.controller.applyPerKey(root.gradient.result)
+                        return
+                    }
                     if (root.perKey) {
                         root.controller.applyPerKey(root.editor)
                         return

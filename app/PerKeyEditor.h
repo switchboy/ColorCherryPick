@@ -42,6 +42,11 @@ public:
     Q_INVOKABLE void paintWasd(const QColor &color);
     Q_INVOKABLE void paintArrows(const QColor &color);
 
+    const KeyColors &keyColors() const { return m_colors; }
+    void setColors(const KeyColors &colors);
+    // A copy of another editor's colours (brightness is not copied: it belongs to the slider).
+    Q_INVOKABLE void copyFrom(ccp::PerKeyEditor *other);
+
     // Shows a previously sent picture (see StateStore). Brightness is the one that was sent with it.
     void restore(const proto::Frame &frame, proto::Brightness brightness);
 

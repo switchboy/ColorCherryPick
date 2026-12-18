@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include "app/EffectCatalog.h"
+#include "app/GradientEditor.h"
 #include "app/KeyboardController.h"
 #include "app/PerKeyEditor.h"
 #include "app/StartValues.h"
@@ -28,9 +29,10 @@ int main(int argc, char *argv[]) {
     QCommandLineOption shotOpt("screenshot", "Save a PNG of the window, then exit.", "file");
     QCommandLineOption modeOpt("mode", "Start with the effect at this list index (for tests and screenshots).", "index", "0");
     QCommandLineOption perKeyOpt("per-key", "Start on the per-key tab (for tests and screenshots).");
+    QCommandLineOption gradientOpt("gradient", "Start on the gradient tab (for tests and screenshots).");
     QCommandLineOption stateOpt("state-file", "Remember the last applied settings in this file.", "file");
     QCommandLineOption noStateOpt("no-state", "Neither load nor save the last applied settings.");
-    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, stateOpt, noStateOpt});
+    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, gradientOpt, stateOpt, noStateOpt});
     parser.process(app);
 
     // Everything the QML scene binds to is created BEFORE the engine, so it is destroyed
@@ -62,6 +64,7 @@ int main(int argc, char *argv[]) {
     ccp::EffectCatalog catalog;
     ccp::PreviewAnimator animator;
     ccp::PerKeyEditor editor;
+    ccp::GradientEditor gradient;
     const int modeIndex = qBound(0, parser.value(modeOpt).toInt(), static_cast<int>(catalog.modes().size()) - 1);
 
     // What the controls start with: the last applied settings, if there are any.
@@ -86,7 +89,9 @@ int main(int argc, char *argv[]) {
                                  {"catalog", QVariant::fromValue(&catalog)},
                                  {"animator", QVariant::fromValue(&animator)},
                                  {"editor", QVariant::fromValue(&editor)},
+                                 {"gradient", QVariant::fromValue(&gradient)},
                                  {"startPerKey", start.perKey},
+                                 {"startGradient", parser.isSet(gradientOpt)},
                                  {"restored", start.restored},
                                  {"initialEffectColor", start.color},
                                  {"initialRainbow", start.rainbow},
