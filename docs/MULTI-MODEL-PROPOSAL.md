@@ -1,0 +1,59 @@
+# Multi-model support: proposal (DRAFT, needs decisions)
+
+Owner request (2026-12-18): do not lock the app to one keyboard. Borrow the compatibility list from upstream
+(cherryrgb-rs), detect the keyboard, show an approximate layout for known models, otherwise default to the
+00c4 layout. Possibly take layouts from images.
+
+## The idea that avoids per-model layout data
+Spike S2 showed the keyboard describes itself: `GetKeymap` gives, for each of its 126 lighting slots, the key
+(HID usage) assigned to it, and `GetKeyIndexes` says which slots exist. Both are read-only and are what every
+`cherryrgb_cli` run already sends to every model. So:
+
+1. **Slot map from the keyboard** (HID usage -> slot), read once per connection. No hardcoded slots per model.
+   For the 00c4 this must reproduce the hardware-confirmed map exactly (a test compares them).
+2. **Layout = our full-size drawing filtered by the keyboard's own table.** Draw only the keys the keyboard has.
+   A tenkeyless board has no numpad entries in its table, so the numpad disappears and the drawing re-fits.
+   Keys in the table that we do not draw are counted and reported, not guessed.
+3. **Fallback:** if the table cannot be read or is empty, show the 00c4 drawing, as the owner asked.
+4. Special keys (Cherry key, Fn) have `flags 0xa0` entries with no HID usage: their meaning is only known for the
+   00c4 (confirmed by eye), so on other models they stay unplaced. Consumer keys (`flags 0x30`: calculator 0x0192,
+   previous 0xB6, play/pause 0xCD, next 0xB5) can be recognised from the table on any model.
+
+Why not images: copying layouts from product photos or vendor material is a copyright risk for an MIT project
+(the same reasoning as the installer data), and it is unnecessary here because the keyboard reports its own keys.
+Our own standard geometry (ANSI, later ISO) plus the keyboard's table is enough. Contributors can improve
+the geometry by hand for models that need it.
+
+## Model list
+A data table (PID, name, status) taken from upstream's `docs/COMPATIBILITY.md` (MIT, credited in the file).
+- **Verified:** rows upstream marks tested, plus the 00c4 (us).
+- **Probable:** rows upstream lists but has not tested: same protocol family, allowed with a visible notice
+  "not verified on this model, please report it".
+- **Unsupported:** the legacy-protocol board (MX BOARD 6.0 RGB, 0x00B8) streams frames continuously; that conflicts
+  with the owner's no-streaming rule. Mice (MC 2.1) are not keyboards.
+- **Unlisted** Cherry devices: no udev access (see below), so the app reports "not a supported model".
+
+## Access (udev)
+The udev rule is generated from the table: one `ENV{ID_MODEL_ID}` alternation of the supported PIDs, interface 1
+as now. A ctest compares the rule with the table so they cannot drift. Models whose control interface number
+differs from 1 need an entry in the table (`interface`), verified from `udevadm info`.
+
+## Safety
+- Same packets as today and as upstream sends to every model; nothing new is written.
+- "Probable" models: effects and per-key writes allowed, with the notice. First-run per-key write on an
+  unverified model shows a one-line confirmation ("this model has not been verified").
+- A model the keyboard's table contradicts (no slot for a key we draw) never writes outside the slots it reports.
+
+## Work packages (each small, tested, owner-approved before the next)
+1. Backend: read-only `readKeyTable()` (interface extension), Hidraw + Fake, header-only checksum for read replies,
+   golden tests from the real 00c4 capture.
+2. Model table from upstream's list + tests + udev rule generation/check.
+3. Slot map and layout derived from the key table; 00c4 equivalence test; app shows model name and status.
+4. Notices and gating for Probable/Unsupported; README section "Adding or verifying a model" and a read-only probe
+   tool (the S2 tool, tidied) so other owners can send us their key table safely.
+
+## Decisions needed
+1. Derive slots and layout from the keyboard's own key table (recommended), instead of per-model data?
+2. Allow "Probable" models with a notice and a one-time confirmation before the first per-key write?
+3. Mark the legacy streaming model unsupported, for the no-streaming rule?
+4. Credit and embed upstream's list as data (MIT), no images, no vendor data?
