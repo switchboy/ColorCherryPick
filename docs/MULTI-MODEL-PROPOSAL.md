@@ -75,6 +75,8 @@ differs from 1 need an entry in the table (`interface`), verified from `udevadm 
 ## Decisions needed
 1. Derive slots and layout from the keyboard's own key table (recommended), instead of per-model data?
 2. Allow "Probable" models with a notice and a one-time confirmation before the first per-key write?
-3. Mark the legacy streaming model unsupported, for the no-streaming rule?
+3. ~~Mark the legacy streaming model unsupported, for the no-streaming rule?~~ **Amended by the owner (2026-12-18):** it is marked
+   *not implemented yet*, open to contributions: our packets are not its protocol so writes stay gated, but nothing prevents
+   a later backend (docs/ADDING-A-MODEL.md). The no-streaming rule was about flash wear on boards that store what they are sent.
 4. Credit and embed upstream's list as data (MIT), no images, no vendor data?
 5. Model definition files as described (data only, no raw packets), user folder plus built-ins?

@@ -42,11 +42,27 @@ private slots:
         QCOMPARE(findModel(0x00B7)->layout, LayoutHint::Tkl);
         QCOMPARE(findModel(0x00BB)->layout, LayoutHint::Full);
     }
-    void theLegacyStreamingBoardIsUnsupportedBecauseItNeedsContinuousWrites() {
+    void theLegacyStreamingBoardIsNotImplementedYetButWelcomeToBeAdded() {
         const ModelInfo *m = findModel(0x00B8);
         QVERIFY(m);
-        QCOMPARE(m->status, ModelStatus::Unsupported);
-        QVERIFY(std::string(m->note).find("stream") != std::string::npos);
+        QCOMPARE(m->status, ModelStatus::NotImplemented); // not "unsupported": nothing prevents adding it
+        QCOMPARE(m->protocol, Protocol::LegacyStreaming);
+        const std::string note = m->note;
+        QVERIFY(note.find("stream") != std::string::npos);
+        QVERIFY(note.find("contribut") != std::string::npos);
+        QVERIFY(!isSupported(*m)); // until a backend for its protocol exists
+    }
+    void everyModelNamesTheProtocolItSpeaks() {
+        for (const ModelInfo &m : knownModels()) {
+            if (m.status == ModelStatus::Verified || m.status == ModelStatus::Probable)
+                QCOMPARE(m.protocol, Protocol::Standard); // only boards of the protocol the app implements are supported
+        }
+    }
+    void aSupportedModelAlwaysSpeaksAProtocolTheAppImplements() {
+        for (const ModelInfo &m : knownModels())
+            if (isSupported(m)) QVERIFY2(isImplemented(m.protocol), m.name);
+        QVERIFY(isImplemented(Protocol::Standard));
+        QVERIFY(!isImplemented(Protocol::LegacyStreaming));
     }
     void aMouseIsNotAKeyboard() {
         QCOMPARE(findModel(0x01A4)->status, ModelStatus::Unsupported);
@@ -115,7 +131,7 @@ private slots:
     }
     void noServiceModeOrUnsupportedPidGetsAccess() {
         const std::string rule = generateUdevRule();
-        for (const char *pid : {"00e0", "00e1", "00e2", "00b8", "01a4", "0077", "00c3"})
+        for (const char *pid : {"00e0", "00e1", "00e2", "00b8", "01a4", "0077", "00c3"}) // incl. the not-implemented legacy board
             QVERIFY2(rule.find(pid) == std::string::npos, pid);
     }
     // ---- when the app must not write to a device ------------------------------------------------------
@@ -127,6 +143,7 @@ private slots:
         const auto legacy = writeBlockReason(0x00B8);
         QVERIFY(legacy.has_value());
         QVERIFY(legacy->find("stream") != std::string::npos);
+        QVERIFY(legacy->find("not implemented") != std::string::npos);
         QVERIFY(writeBlockReason(0x0077)->find("backlight") != std::string::npos);
         QVERIFY(writeBlockReason(0x01A4)->find("mouse") != std::string::npos);
     }
@@ -153,7 +170,7 @@ private slots:
         QVERIFY(!d.note.empty());
     }
     void describesUnsupportedUnlistedAndServiceModeDevices() {
-        QCOMPARE(describeDevice(0x00B8).status, std::string("unsupported"));
+        QCOMPARE(describeDevice(0x00B8).status, std::string("not implemented"));
         QVERIFY(describeDevice(0x00B8).note.find("stream") != std::string::npos);
         const DeviceDescription unlisted = describeDevice(0x1234);
         QCOMPARE(unlisted.status, std::string("unsupported"));

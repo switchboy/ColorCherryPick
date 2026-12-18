@@ -455,9 +455,9 @@ private slots:
         QCOMPARE(m_fake.load()->applied().size(), std::size_t(1)); // it may be written to
     }
     void anUnsupportedModelIsNeverWrittenToAndTheUserIsTold() {
-        m_pid = 0x00B8; // the legacy streaming board
+        m_pid = 0x00B8; // the legacy streaming board: a protocol the app does not implement (yet)
         KeyboardController c(factory(), 0);
-        QTRY_COMPARE(c.deviceStatus(), QString("unsupported"));
+        QTRY_COMPARE(c.deviceStatus(), QString("not implemented"));
         c.apply(Qt::red, 2);
         QTRY_VERIFY(!c.busy());
         c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2);

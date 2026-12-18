@@ -9,7 +9,9 @@ namespace {
 
 using S = ModelStatus;
 using L = LayoutHint;
+using P = Protocol;
 
+constexpr const char *kNotImplementedYet = "uses the legacy streaming protocol (the lighting must be streamed continuously), which this app does not implement yet; contributions welcome";
 constexpr const char *kNoBacklight = "no backlight: nothing to control";
 constexpr const char *kSingleColour = "single-colour backlight, not RGB";
 constexpr const char *kUntested = "not tested by anyone yet; same protocol family, so effects and per-key colours are allowed";
@@ -17,31 +19,30 @@ constexpr const char *kUntested = "not tested by anyone yet; same protocol famil
 // Rows follow upstream's table order. Interface 1 is assumed for every model except where nobody knows better;
 // a wrong guess only means the udev rule does not grant access (the app then says permission denied).
 const std::vector<ModelInfo> kModels = {
-    {0x00B8, 0, "MX BOARD 6.0 RGB (legacy)", S::Unsupported, L::Full, 2,
-     "legacy protocol: the lighting must be streamed continuously, which this app does not do"},
-    {0x0077, 0, "MX BOARD 3.0S FL NBL", S::Unsupported, L::Full, 1, kNoBacklight},
-    {0x0079, 0, "MX BOARD 3.0S FL RGB", S::Verified, L::Full, 1, ""},
-    {0x0083, 0, "MX BOARD 3.0S FL RGB KOREAN", S::Probable, L::Full, 1, kUntested},
-    {0x00AB, 0, "MX 1.0 FL BL", S::Unsupported, L::Full, 1, kSingleColour},
-    {0x00AC, 0, "MX BOARD 1.0 TKL RGB", S::Probable, L::Tkl, 1, kUntested},
-    {0x00B7, 0, "MX BOARD 8.0 TKL RGB", S::Probable, L::Tkl, 1, kUntested},
-    {0x00BB, 0, "MX BOARD 10.0 FL RGB", S::Probable, L::Full, 1, kUntested},
-    {0x00C3, 0, "G80 3000 TKL NBL", S::Unsupported, L::Tkl, 1, kNoBacklight},
-    {0x00C4, 0, "MX BOARD 2.0S FL RGB", S::Verified, L::Full, 1, ""}, // verified on hardware by us
-    {0x00C5, 0, "G80 3000 TKL RGB", S::Verified, L::Tkl, 1, ""},
-    {0x00C7, 0, "MV BOARD 3.0 FL RGB", S::Probable, L::Full, 1, kUntested},
-    {0x00C9, 0, "CCF MX 8.0 TKL BL", S::Unsupported, L::Tkl, 1, kSingleColour},
-    {0x00CA, 0, "CCF MX 1.0 TKL BL", S::Unsupported, L::Tkl, 1, kSingleColour},
-    {0x00CB, 0, "CCF MX 1.0 TKL NBL", S::Unsupported, L::Tkl, 1, kNoBacklight},
-    {0x00CD, 0, "G80 3000 TKL NBL KOREAN", S::Unsupported, L::Tkl, 1, kNoBacklight},
-    {0x00CE, 0, "MX BOARD 2.0S FL NBL", S::Unsupported, L::Full, 1, kNoBacklight},
-    {0x00D2, 0, "MX 1.0 FL NBL", S::Unsupported, L::Full, 1, kNoBacklight},
-    {0x00D3, 0, "MX 1.0 FL RGB", S::Probable, L::Full, 1, kUntested},
-    {0x00DD, 0x00E0, "G80 3000N TKL RGB", S::Verified, L::Tkl, 1, ""},
-    {0x00DE, 0x00E1, "G80 3000N FL RGB", S::Verified, L::Full, 1, ""},
-    {0x00DF, 0x00E2, "MX BOARD 10.0N FL RGB", S::Verified, L::Full, 1, ""},
-    {0x01A4, 0, "MC 2.1 (mouse)", S::Unsupported, L::Unknown, 1, "a mouse, not a keyboard"},
-    {0x01A6, 0, "MX BOARD 2.0S FL RGB DE", S::Probable, L::Full, 1, kUntested},
+    {0x00B8, 0, "MX BOARD 6.0 RGB (legacy)", S::NotImplemented, P::LegacyStreaming, L::Full, 2, kNotImplementedYet},
+    {0x0077, 0, "MX BOARD 3.0S FL NBL", S::Unsupported, P::None, L::Full, 1, kNoBacklight},
+    {0x0079, 0, "MX BOARD 3.0S FL RGB", S::Verified, P::Standard, L::Full, 1, ""},
+    {0x0083, 0, "MX BOARD 3.0S FL RGB KOREAN", S::Probable, P::Standard, L::Full, 1, kUntested},
+    {0x00AB, 0, "MX 1.0 FL BL", S::Unsupported, P::None, L::Full, 1, kSingleColour},
+    {0x00AC, 0, "MX BOARD 1.0 TKL RGB", S::Probable, P::Standard, L::Tkl, 1, kUntested},
+    {0x00B7, 0, "MX BOARD 8.0 TKL RGB", S::Probable, P::Standard, L::Tkl, 1, kUntested},
+    {0x00BB, 0, "MX BOARD 10.0 FL RGB", S::Probable, P::Standard, L::Full, 1, kUntested},
+    {0x00C3, 0, "G80 3000 TKL NBL", S::Unsupported, P::None, L::Tkl, 1, kNoBacklight},
+    {0x00C4, 0, "MX BOARD 2.0S FL RGB", S::Verified, P::Standard, L::Full, 1, ""}, // verified on hardware by us
+    {0x00C5, 0, "G80 3000 TKL RGB", S::Verified, P::Standard, L::Tkl, 1, ""},
+    {0x00C7, 0, "MV BOARD 3.0 FL RGB", S::Probable, P::Standard, L::Full, 1, kUntested},
+    {0x00C9, 0, "CCF MX 8.0 TKL BL", S::Unsupported, P::None, L::Tkl, 1, kSingleColour},
+    {0x00CA, 0, "CCF MX 1.0 TKL BL", S::Unsupported, P::None, L::Tkl, 1, kSingleColour},
+    {0x00CB, 0, "CCF MX 1.0 TKL NBL", S::Unsupported, P::None, L::Tkl, 1, kNoBacklight},
+    {0x00CD, 0, "G80 3000 TKL NBL KOREAN", S::Unsupported, P::None, L::Tkl, 1, kNoBacklight},
+    {0x00CE, 0, "MX BOARD 2.0S FL NBL", S::Unsupported, P::None, L::Full, 1, kNoBacklight},
+    {0x00D2, 0, "MX 1.0 FL NBL", S::Unsupported, P::None, L::Full, 1, kNoBacklight},
+    {0x00D3, 0, "MX 1.0 FL RGB", S::Probable, P::Standard, L::Full, 1, kUntested},
+    {0x00DD, 0x00E0, "G80 3000N TKL RGB", S::Verified, P::Standard, L::Tkl, 1, ""},
+    {0x00DE, 0x00E1, "G80 3000N FL RGB", S::Verified, P::Standard, L::Full, 1, ""},
+    {0x00DF, 0x00E2, "MX BOARD 10.0N FL RGB", S::Verified, P::Standard, L::Full, 1, ""},
+    {0x01A4, 0, "MC 2.1 (mouse)", S::Unsupported, P::None, L::Unknown, 1, "a mouse, not a keyboard"},
+    {0x01A6, 0, "MX BOARD 2.0S FL RGB DE", S::Probable, P::Standard, L::Full, 1, kUntested},
 };
 
 } // namespace
@@ -67,6 +68,8 @@ std::optional<std::string> writeBlockReason(std::uint16_t pid) {
         std::snprintf(buf, sizeof(buf), "%04x:%04x", kCherryVendorId, pid);
         return std::string("Unlisted Cherry device ") + buf + ": this model is not supported.";
     }
+    if (m->status == ModelStatus::NotImplemented)
+        return std::string(m->name) + " is not implemented yet: " + m->note + ".";
     if (m->status == ModelStatus::Unsupported)
         return std::string(m->name) + " is not supported: " + m->note + ".";
     return std::nullopt;
@@ -76,6 +79,7 @@ const char *statusText(ModelStatus status) {
     switch (status) {
     case ModelStatus::Verified: return "verified";
     case ModelStatus::Probable: return "not verified";
+    case ModelStatus::NotImplemented: return "not implemented";
     case ModelStatus::Unsupported: return "unsupported";
     }
     return "";
