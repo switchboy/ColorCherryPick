@@ -65,8 +65,11 @@ int main(int argc, char *argv[]) {
 
     if (parser.isSet(smokeOpt)) {
         QTimer::singleShot(500, &app, [&] {
-            const bool loaded = !engine.rootObjects().isEmpty();
-            QCoreApplication::exit(loaded ? 0 : 1);
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+            // Close the window like a user does: the application then quits through the normal path
+            // and tears the scene down, which is where "Cannot read property of null" can show up.
+            if (window) window->close();
+            else QCoreApplication::exit(1);
         });
     }
     if (parser.isSet(shotOpt)) {
