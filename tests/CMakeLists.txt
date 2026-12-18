@@ -36,6 +36,11 @@ if(TARGET ccp_appcore)
   target_link_libraries(tst_state_store PRIVATE ccp_appcore Qt6::Test)
   add_test(NAME tst_state_store COMMAND tst_state_store)
 
+  add_executable(tst_model_files tst_model_files.cpp)
+  target_include_directories(tst_model_files PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(tst_model_files PRIVATE ccp_appcore Qt6::Test)
+  add_test(NAME tst_model_files COMMAND tst_model_files)
+
   add_executable(tst_start_values tst_start_values.cpp)
   target_include_directories(tst_start_values PRIVATE ${PROJECT_SOURCE_DIR})
   target_link_libraries(tst_start_values PRIVATE ccp_appcore Qt6::Test)

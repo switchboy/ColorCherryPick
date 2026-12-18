@@ -3,6 +3,23 @@
 The app is not meant to be locked to one keyboard. Everything it knows about a model lives in one table
 (`core/Models.cpp`), and the way it talks to a keyboard sits behind one interface (`backend/KeyboardBackend.h`).
 
+## 0. Without touching the source: a model file
+Put a JSON file in `~/.config/ColorCherryPick/models/` (any `*.json`, read in name order at startup):
+```json
+{ "version": 1,
+  "models": [ { "pid": "0x00b7", "name": "My Cherry board", "layout": "tkl" } ] }
+```
+- `pid`: number or hex string; `name`: 1 to 64 characters; `layout`: `full`, `tkl` or `unknown` (optional, a hint only,
+  the real layout comes from the keyboard's own key table).
+- It describes a board of the **standard protocol** only. There is nowhere to put a packet, "verified" cannot be claimed
+  (the app shows "custom model file", not verified), service-mode ids and the legacy streaming board cannot be touched.
+  Unknown fields are ignored. A broken file or entry is skipped with a warning on the terminal; it never stops the app.
+- An entry with the PID of a built-in row renames it (and its layout hint); a built-in "no RGB" row can be declared RGB.
+- The app also needs permission to open the device: regenerate the rule including your file and install it, then replug:
+  `build/tools/ccp-gen-udev-rule --models-dir ~/.config/ColorCherryPick/models | sudo tee /etc/udev/rules.d/70-cherry-rgb.rules`
+  (`sudo udevadm control --reload`). The control interface is assumed to be interface 1.
+- Limits: 64 KB per file, 32 files, 64 models per file. Not implemented in v1: per-model effect lists and hand drawn layouts.
+
 ## 1. A model of the standard protocol (the 00c4 and its relatives)
 These boards speak the protocol the app implements: 64-byte reports, settings kept in the keyboard.
 1. Find the USB id: `lsusb | grep 046a`. Check the control interface: `udevadm info -a -n /dev/hidrawN`

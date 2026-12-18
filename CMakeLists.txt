@@ -22,10 +22,10 @@ endif()
 # core/ must stay free of Qt so it is testable and reusable headless.
 add_subdirectory(core)
 add_subdirectory(backend)
-add_subdirectory(tools)
 
 if(CCP_BUILD_APP)
   add_subdirectory(app)
+  add_subdirectory(tools) # the udev rule generator reads the user's model files, so it needs the app library
 endif()
 
 if(CCP_BUILD_TESTS)

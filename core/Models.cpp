@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <deque>
+#include <set>
 
 namespace ccp {
 
@@ -14,11 +16,12 @@ using P = Protocol;
 constexpr const char *kNotImplementedYet = "uses the legacy streaming protocol (the lighting must be streamed continuously), which this app does not implement yet; contributions welcome";
 constexpr const char *kNoBacklight = "no backlight: nothing to control";
 constexpr const char *kSingleColour = "single-colour backlight, not RGB";
+constexpr const char *kCustomNote = "from a model file, not verified; same protocol family, so effects and per-key colours are allowed";
 constexpr const char *kUntested = "not tested by anyone yet; same protocol family, so effects and per-key colours are allowed";
 
 // Rows follow upstream's table order. Interface 1 is assumed for every model except where nobody knows better;
 // a wrong guess only means the udev rule does not grant access (the app then says permission denied).
-const std::vector<ModelInfo> kModels = {
+const std::vector<ModelInfo> kBuiltIn = {
     {0x00B8, 0, "MX BOARD 6.0 RGB (legacy)", S::NotImplemented, P::LegacyStreaming, L::Full, 2, kNotImplementedYet},
     {0x0077, 0, "MX BOARD 3.0S FL NBL", S::Unsupported, P::None, L::Full, 1, kNoBacklight},
     {0x0079, 0, "MX BOARD 3.0S FL RGB", S::Verified, P::Standard, L::Full, 1, ""},
@@ -45,18 +48,69 @@ const std::vector<ModelInfo> kModels = {
     {0x01A6, 0, "MX BOARD 2.0S FL RGB DE", S::Probable, P::Standard, L::Full, 1, kUntested},
 };
 
+// Built-in rows with the custom layer applied. Strings of custom rows live in kStrings (stable addresses).
+std::vector<ModelInfo> g_models = kBuiltIn;
+std::deque<std::string> g_strings;
+
 } // namespace
 
-const std::vector<ModelInfo> &knownModels() { return kModels; }
+const std::vector<ModelInfo> &knownModels() { return g_models; }
+
+void clearCustomModels() {
+    g_models = kBuiltIn;
+    g_strings.clear();
+}
+
+std::vector<std::string> setCustomModels(const std::vector<CustomModelSpec> &specs) {
+    clearCustomModels();
+    std::vector<std::string> rejected;
+    std::set<int> seen;
+    for (const CustomModelSpec &spec : specs) {
+        const std::string label = "model " + std::to_string(spec.pid);
+        auto reject = [&](const std::string &why) { rejected.push_back(label + ": " + why); };
+        if (spec.pid < 1 || spec.pid > 0xFFFE) { reject("product id out of range"); continue; }
+        const auto pid = static_cast<std::uint16_t>(spec.pid);
+        if (isServiceModePid(pid)) { reject("that id is a keyboard in service mode and is never written to"); continue; }
+        if (spec.name.empty() || spec.name.size() > 64) { reject("name must be 1 to 64 characters"); continue; }
+        if (std::any_of(spec.name.begin(), spec.name.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f; })) {
+            reject("name contains control characters");
+            continue;
+        }
+        LayoutHint layout = LayoutHint::Unknown;
+        if (spec.layout == "full") layout = LayoutHint::Full;
+        else if (spec.layout == "tkl") layout = LayoutHint::Tkl;
+        else if (!spec.layout.empty() && spec.layout != "unknown") { reject("layout must be full, tkl or unknown"); continue; }
+        if (!seen.insert(spec.pid).second) { reject("listed twice, the first entry is used"); continue; }
+
+        g_strings.push_back(spec.name);
+        const char *name = g_strings.back().c_str();
+        const auto it = std::find_if(g_models.begin(), g_models.end(), [pid](const ModelInfo &m) { return m.pid == pid; });
+        if (it != g_models.end()) {
+            if (it->status == ModelStatus::NotImplemented) { reject("that board speaks a protocol this app does not implement"); continue; }
+            it->name = name;
+            if (layout != LayoutHint::Unknown) it->layout = layout;
+            if (it->status == ModelStatus::Unsupported) { // the file says it does have RGB: allowed, never "verified"
+                it->status = ModelStatus::Probable;
+                it->protocol = Protocol::Standard;
+                it->interfaceNumber = 1;
+                it->note = kCustomNote;
+            }
+            it->custom = true;
+        } else {
+            g_models.push_back({pid, 0, name, ModelStatus::Probable, Protocol::Standard, layout, 1, kCustomNote, true});
+        }
+    }
+    return rejected;
+}
 
 const ModelInfo *findModel(std::uint16_t pid) {
-    for (const ModelInfo &m : kModels)
+    for (const ModelInfo &m : g_models)
         if (m.pid == pid) return &m;
     return nullptr;
 }
 
 bool isServiceModePid(std::uint16_t pid) {
-    return pid != 0 && std::any_of(kModels.begin(), kModels.end(), [pid](const ModelInfo &m) { return m.servicePid == pid; });
+    return pid != 0 && std::any_of(g_models.begin(), g_models.end(), [pid](const ModelInfo &m) { return m.servicePid == pid; });
 }
 
 std::optional<std::string> writeBlockReason(std::uint16_t pid) {
@@ -93,12 +147,12 @@ DeviceDescription describeDevice(std::uint16_t pid) {
                 writeBlockReason(pid).value_or("")};
     const ModelInfo *m = findModel(pid);
     if (!m) return {std::string("Unlisted Cherry device ") + ids, "unsupported", writeBlockReason(pid).value_or("")};
-    return {m->name, statusText(m->status), m->note};
+    return {m->custom ? std::string(m->name) + " (custom model file)" : std::string(m->name), statusText(m->status), m->note};
 }
 
 std::string generateUdevRule() {
     std::string pids;
-    for (const ModelInfo &m : kModels) {
+    for (const ModelInfo &m : g_models) {
         if (!isSupported(m)) continue;
         char buf[8];
         std::snprintf(buf, sizeof(buf), "%04x", m.pid);

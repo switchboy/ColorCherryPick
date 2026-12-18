@@ -1,4 +1,5 @@
 #include <QCommandLineParser>
+#include <QDebug>
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -10,6 +11,7 @@
 #include "app/EffectCatalog.h"
 #include "app/GradientEditor.h"
 #include "app/KeyboardController.h"
+#include "app/ModelFiles.h"
 #include "app/PerKeyEditor.h"
 #include "app/StartValues.h"
 #include "app/StateStore.h"
@@ -30,10 +32,19 @@ int main(int argc, char *argv[]) {
     QCommandLineOption modeOpt("mode", "Start with the effect at this list index (for tests and screenshots).", "index", "0");
     QCommandLineOption perKeyOpt("per-key", "Start on the per-key tab (for tests and screenshots).");
     QCommandLineOption gradientOpt("gradient", "Start on the gradient tab (for tests and screenshots).");
+    QCommandLineOption modelsOpt("models-dir", "Read model files from this folder instead of ~/.config/ColorCherryPick/models.", "dir");
     QCommandLineOption stateOpt("state-file", "Remember the last applied settings in this file.", "file");
     QCommandLineOption noStateOpt("no-state", "Neither load nor save the last applied settings.");
-    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, gradientOpt, stateOpt, noStateOpt});
+    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, gradientOpt, stateOpt, noStateOpt, modelsOpt});
     parser.process(app);
+
+    // The user's model files are read before the keyboard thread exists (the model table is not thread safe).
+    // Smoke tests and the fake backend ignore the real folder unless one is named.
+    if (!parser.isSet(fakeOpt) || parser.isSet(modelsOpt)) {
+        const ccp::ModelFilesReport models =
+            ccp::loadModelFiles(parser.isSet(modelsOpt) ? parser.value(modelsOpt) : ccp::defaultModelFilesDir());
+        for (const QString &problem : models.problems) qWarning().noquote() << "model files:" << problem;
+    }
 
     // Everything the QML scene binds to is created BEFORE the engine, so it is destroyed
     // AFTER it: the scene must never outlive the objects it reads.

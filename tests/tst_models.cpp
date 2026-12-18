@@ -188,5 +188,82 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TstModels)
+// ---- custom models (from the user's model files; docs/MULTI-MODEL-PROPOSAL.md) -------------------------------
+class TstCustomModels : public QObject {
+    Q_OBJECT
+private slots:
+    void cleanup() { clearCustomModels(); }
+    void anUnlistedPidCanBeAddedAsAnUnverifiedStandardProtocolModel() {
+        const auto rejected = setCustomModels({{0x1234, "My Cherry TKL", "tkl"}});
+        QVERIFY(rejected.empty());
+        const ModelInfo *m = findModel(0x1234);
+        QVERIFY(m);
+        QCOMPARE(std::string(m->name), std::string("My Cherry TKL"));
+        QCOMPARE(m->status, ModelStatus::Probable); // a file can never claim "verified" for a new board
+        QCOMPARE(m->protocol, Protocol::Standard);
+        QCOMPARE(m->layout, LayoutHint::Tkl);
+        QVERIFY(m->custom);
+        QVERIFY(isSupported(*m));
+        QVERIFY(!writeBlockReason(0x1234).has_value());
+        QCOMPARE(describeDevice(0x1234).name, std::string("My Cherry TKL (custom model file)"));
+    }
+    void aCustomModelGetsUdevAccess() {
+        QVERIFY(generateUdevRule().find("1234") == std::string::npos);
+        setCustomModels({{0x1234, "X", "full"}});
+        QVERIFY(generateUdevRule().find("1234") != std::string::npos);
+        clearCustomModels();
+        QVERIFY(generateUdevRule().find("1234") == std::string::npos);
+        QCOMPARE(knownModels().size(), std::size_t(24));
+    }
+    void aBuiltInRowCanBeRenamedButKeepsItsStatus() {
+        QVERIFY(setCustomModels({{0x00C4, "My board", "full"}}).empty());
+        QCOMPARE(std::string(findModel(0x00C4)->name), std::string("My board"));
+        QCOMPARE(findModel(0x00C4)->status, ModelStatus::Verified);
+    }
+    void aBoardWithoutRgbCanBeDeclaredToHaveItButOnlyAsUnverified() {
+        QVERIFY(setCustomModels({{0x0077, "Actually RGB", "full"}}).empty()); // an NBL row in the built-in table
+        QCOMPARE(findModel(0x0077)->status, ModelStatus::Probable);
+    }
+    void theLegacyStreamingBoardCannotBeHijacked() {
+        const auto rejected = setCustomModels({{0x00B8, "Pretend", "full"}});
+        QCOMPARE(rejected.size(), std::size_t(1));
+        QCOMPARE(findModel(0x00B8)->status, ModelStatus::NotImplemented);
+    }
+    void serviceModePidsAndBadPidsAreRejected() {
+        for (int pid : {0x00E0, 0x0000, 0xFFFF, -1, 0x10000})
+            QCOMPARE(setCustomModels({{pid, "X", "full"}}).size(), std::size_t(1));
+        QCOMPARE(knownModels().size(), std::size_t(24));
+    }
+    void badNamesAndLayoutsAreRejected() {
+        QCOMPARE(setCustomModels({{0x1234, "", "full"}}).size(), std::size_t(1));
+        QCOMPARE(setCustomModels({{0x1234, std::string(65, 'a'), "full"}}).size(), std::size_t(1));
+        QCOMPARE(setCustomModels({{0x1234, "bad\nname", "full"}}).size(), std::size_t(1));
+        QCOMPARE(setCustomModels({{0x1234, "ok", "ansi-ish"}}).size(), std::size_t(1));
+        QVERIFY(findModel(0x1234) == nullptr);
+    }
+    void aDuplicateInTheListIsRejectedAndTheFirstWins() {
+        const auto rejected = setCustomModels({{0x1234, "first", "full"}, {0x1234, "second", "tkl"}});
+        QCOMPARE(rejected.size(), std::size_t(1));
+        QCOMPARE(std::string(findModel(0x1234)->name), std::string("first"));
+    }
+    void settingModelsAgainReplacesTheEarlierOnes() {
+        setCustomModels({{0x1234, "a", "full"}});
+        setCustomModels({{0x4321, "b", "full"}});
+        QVERIFY(findModel(0x1234) == nullptr);
+        QVERIFY(findModel(0x4321));
+    }
+};
+
+int main(int argc, char **argv) {
+    int status = 0;
+    {
+        TstModels t;
+        status |= QTest::qExec(&t, argc, argv);
+    }
+    {
+        TstCustomModels t;
+        status |= QTest::qExec(&t, argc, argv);
+    }
+    return status;
+}
 #include "tst_models.moc"
