@@ -88,6 +88,9 @@ class TstUiColours : public QObject {
     QColor shownKey(int index) { return m_editor->colors().at(index).value<QColor>(); }
 
 private slots:
+    void initTestCase() {
+        QCoreApplication::setApplicationVersion("9.9.9"); // what the About dialog shows
+    }
     void init() {
         m_fake = nullptr;
         m_controller = std::make_unique<KeyboardController>(
@@ -298,6 +301,57 @@ private slots:
         QMetaObject::invokeMethod(dialog, "accept");           // Yes
         QTRY_VERIFY(m_root->property("perKey").toBool());
         QVERIFY(shownKey(7) != painted);                       // now it is the gradient
+    }
+    // ---- layout (owner review, round 2) -----------------------------------------------------------------
+    void theColourPickerStartsAtTheSameHeightInEveryMode() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        qreal y[3];
+        for (int tab = 0; tab < 3; ++tab) {
+            selectTab(tab);
+            QTRY_VERIFY(m_root->property(tab == 0 ? "effectsTab" : tab == 1 ? "perKey" : "gradientTab").toBool());
+            QTest::qWait(30);
+            auto *picker = qobject_cast<QQuickItem *>(child("picker"));
+            QVERIFY(picker);
+            y[tab] = picker->mapToItem(window->contentItem(), QPointF(0, 0)).y();
+        }
+        QCOMPARE(y[1], y[0]);
+        QCOMPARE(y[2], y[0]);
+    }
+    void thePickerStaysInPlaceAndSaysWhyWhenAnEffectHasNoColour() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *picker = qobject_cast<QQuickItem *>(child("picker"));
+        QVERIFY(picker);
+        const QPointF before = picker->mapToItem(window->contentItem(), QPointF(0, 0));
+        const qreal height = picker->height();
+        // Spectrum has no colour setting (the firmware cycles the rainbow).
+        QObject *box = child("modeBox");
+        int spectrum = -1;
+        for (int i = 0; i < m_catalog->modes().size(); ++i)
+            if (m_catalog->modes().at(i).toMap().value("name").toString() == "Spectrum") spectrum = i;
+        QVERIFY(spectrum >= 0);
+        box->setProperty("currentIndex", spectrum);
+        QTRY_VERIFY(!picker->isEnabled());
+        QCOMPARE(picker->mapToItem(window->contentItem(), QPointF(0, 0)), before); // no jump
+        QCOMPARE(picker->height(), height);
+    }
+    void theAboutButtonOpensADialogWithTheVersionHowToAndThanks() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *dialog = child("aboutDialog");
+        QVERIFY(dialog);
+        QVERIFY(!dialog->property("visible").toBool());
+        click("aboutButton");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QObject *version = child("aboutVersion");
+        QVERIFY(version);
+        QVERIFY2(version->property("text").toString().contains("9.9.9"), qPrintable(version->property("text").toString()));
+        QMetaObject::invokeMethod(dialog, "close");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
     }
     void theHexFieldAcceptsPastedTextWithSpaces() {
         selectTab(1);

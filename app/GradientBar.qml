@@ -9,6 +9,7 @@ Item {
     property int selectedStop: 0
     signal stopSelected(int index)
 
+    SystemPalette { id: pal } // strokes follow the theme: white on a dark one, dark on a light one
     readonly property real barHeight: 28
     readonly property real markerWidth: 18
     implicitHeight: barHeight + 26
@@ -36,7 +37,7 @@ Item {
     Rectangle { // outline
         x: bar.x; y: bar.y; width: bar.width; height: bar.height
         color: "transparent"; radius: 3
-        border.color: "#80ffffff"; border.width: 1
+        border.color: Qt.alpha(pal.windowText, 0.5); border.width: 1
     }
 
     // One marker per stop. The model is the NUMBER of stops: if it were the list of stops, every move
@@ -58,7 +59,7 @@ Item {
             // the visible marker: a stalk through the bar and a coloured knob below it
             Rectangle {
                 x: (parent.width - 3) / 2; y: 0; width: 3; height: root.barHeight + 12
-                color: marker.selected ? "white" : "#b0ffffff"
+                color: marker.selected ? pal.windowText : Qt.alpha(pal.windowText, 0.7)
             }
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -66,7 +67,7 @@ Item {
                 width: root.markerWidth; height: root.markerWidth; radius: root.markerWidth / 2
                 color: marker.stop.color
                 border.width: marker.selected ? 3 : 2
-                border.color: marker.selected ? "white" : "#c0ffffff"
+                border.color: marker.selected ? pal.windowText : Qt.alpha(pal.windowText, 0.75)
             }
 
             MouseArea {

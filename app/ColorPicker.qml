@@ -12,6 +12,7 @@ ColumnLayout {
     property real hue: 1 / 3
     property real sat: 1.0
     property real val: 1.0
+    property string caption: ""   // small text right of the Hex field (for example "Colour 2 of 3")
 
     function commitHsv() { value = Qt.hsva(hue, sat, val, 1) }
 
@@ -23,13 +24,13 @@ ColumnLayout {
         value = c
     }
 
-    spacing: 10
+    spacing: 13 // the scale of the window: 5, 8, 13, 21, 34, 55
 
     // Saturation (x) / value (y)
     Item {
         id: square
         Layout.fillWidth: true
-        Layout.preferredHeight: 170
+        Layout.preferredHeight: Math.max(144, width / 1.618) // golden proportions, never squeezed below 144
         Layout.minimumWidth: 200
 
         Rectangle {
@@ -114,6 +115,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
+        spacing: 8
         Label { text: qsTr("Hex") }
         TextField {
             id: hexField
@@ -129,5 +131,6 @@ ColumnLayout {
                 text = Qt.binding(() => root.value.toString())
             }
         }
+        Label { visible: root.caption.length > 0; text: root.caption; color: palette.placeholderText }
     }
 }

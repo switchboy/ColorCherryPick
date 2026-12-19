@@ -26,6 +26,7 @@
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("ColorCherryPick");
+    app.setApplicationVersion(QStringLiteral(CCP_VERSION)); // shown in the About dialog
     app.setDesktopFileName("colorcherrypick");
 
     QCommandLineParser parser;
@@ -37,9 +38,10 @@ int main(int argc, char *argv[]) {
     QCommandLineOption perKeyOpt("per-key", "Start on the per-key tab (for tests and screenshots).");
     QCommandLineOption gradientOpt("gradient", "Start on the gradient tab (for tests and screenshots).");
     QCommandLineOption modelsOpt("models-dir", "Read model files from this folder instead of ~/.config/ColorCherryPick/models.", "dir");
+    QCommandLineOption aboutOpt("open-about", "Open the About dialog at start (for tests and screenshots).");
     QCommandLineOption stateOpt("state-file", "Remember the last applied settings in this file.", "file");
     QCommandLineOption noStateOpt("no-state", "Neither load nor save the last applied settings.");
-    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, gradientOpt, stateOpt, noStateOpt, modelsOpt});
+    parser.addOptions({fakeOpt, smokeOpt, shotOpt, modeOpt, perKeyOpt, gradientOpt, stateOpt, noStateOpt, modelsOpt, aboutOpt});
     parser.process(app);
 
     // One window at a time. Tests, screenshots and the fake keyboard run alongside the real app.
@@ -134,6 +136,7 @@ int main(int argc, char *argv[]) {
                                  {"gradient", QVariant::fromValue(&gradient)},
                                  {"startPerKey", start.perKey},
                                  {"startGradient", parser.isSet(gradientOpt)},
+                                 {"startAbout", parser.isSet(aboutOpt)},
                                  {"restored", start.restored},
                                  {"initialEffectColor", start.color},
                                  {"initialRainbow", start.rainbow},

@@ -14,6 +14,7 @@ qt_add_qml_module(colorcherrypick
   QML_FILES Main.qml ColorPicker.qml KeyboardPreview.qml GradientBar.qml
 )
 
+target_compile_definitions(colorcherrypick PRIVATE CCP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(colorcherrypick PRIVATE
   ccp_appcore Qt6::Quick Qt6::QuickControls2)
 
