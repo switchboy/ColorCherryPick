@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "core/Models.h"
+
 namespace ccp {
 
 struct HidrawNode {
@@ -17,7 +19,7 @@ struct DiscoveryPaths {
     std::string devRoot = "/dev";
 };
 
-constexpr std::uint16_t kCherryVendorId = 0x046a;
+// The vendor id (kCherryVendorId) is defined once, in core/Models.h.
 constexpr std::uint16_t kCherryUsagePage = 0xFF1C;
 constexpr std::uint8_t kCherryReportId = 0x04;
 

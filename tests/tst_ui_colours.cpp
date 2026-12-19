@@ -252,7 +252,7 @@ private slots:
         QTRY_VERIFY(!m_controller->busy());
         QCOMPARE(m_fake.load()->frames().size(), std::size_t(1));
         QVERIFY(m_fake.load()->applied().empty());             // a frame, never an effect
-        const auto &frame = m_fake.load()->frames()[0].frame;
+        const auto frame = m_fake.load()->frames()[0].frame;
         const auto &keys = previewKeys();
         std::size_t left = 0, right = 0;
         for (std::size_t i = 0; i < keys.size(); ++i) {
@@ -310,13 +310,27 @@ private slots:
         QMetaObject::invokeMethod(dialog, "reject"); // answering no must be safe with nothing waiting
         QTRY_VERIFY(!dialog->property("visible").toBool());
     }
+    void theQuestionClosesWhenItNoLongerAppliesAndIgnoresEscape() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *dialog = child("unverifiedDialog");
+        QVERIFY(dialog);
+        emit m_controller->confirmationNeeded("Some TKL board");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Escape); // must not answer the question by accident
+        QTest::qWait(50);
+        QVERIFY(dialog->property("visible").toBool());
+        emit m_controller->confirmationCancelled(); // the keyboard went away
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
     void theFooterNamesTheKeyboardAndItsStatus() {
         QTRY_VERIFY(!m_controller->deviceName().isEmpty());
         QObject *label = child("deviceLabel");
         QVERIFY(label);
         const QString text = label->property("text").toString();
         QVERIFY2(text.contains("MX BOARD 2.0S FL RGB"), qPrintable(text));
-        QVERIFY2(text.contains("verified"), qPrintable(text));
+        QVERIFY2(text.contains("\u00b7 verified"), qPrintable(text)); // not "not verified"
     }
     void startsWithThreeSeparateColours() {
         QCOMPARE(colorProp(m_root, "effectColor"), QColor("#00ff00"));
@@ -392,7 +406,7 @@ private slots:
         QTRY_VERIFY(!m_controller->busy());
         QCOMPARE(m_fake.load()->frames().size(), std::size_t(1));
         QVERIFY(m_fake.load()->applied().empty()); // a frame, never an effect
-        const auto &sent = m_fake.load()->frames()[0];
+        const auto sent = m_fake.load()->frames()[0];
         QCOMPARE(sent.frame[14], (Rgb{255, 0, 0}));   // W, the brush
         QCOMPARE(sent.frame[9], (Rgb{0, 0, 255}));    // A, the base
     }

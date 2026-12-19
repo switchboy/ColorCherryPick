@@ -6,6 +6,7 @@
 #include <QtTest>
 
 #include "backend/HidrawBackend.h"
+#include "core/Models.h"
 #include "tests/BackendContract.h"
 #include "tests/Capture00c4.h"
 
@@ -19,6 +20,14 @@ private slots:
     void initTestCase() {
         if (qEnvironmentVariable("CCP_HARDWARE_TESTS") != "1")
             QSKIP("Set CCP_HARDWARE_TESTS=1 to run against the real keyboard");
+        // These tests WRITE lighting, many times. Only the model this suite was written on may be written to, the same
+        // gate the app applies: another Cherry keyboard (or a board in service mode) is skipped, never driven.
+        HidrawBackend probe;
+        if (!probe.open().ok()) QSKIP("no keyboard found");
+        const auto device = probe.device();
+        if (!device || device->productId != 0x00C4)
+            QSKIP("the connected keyboard is not a 046a:00c4: the lighting tests only run on the model they were verified on");
+        if (writeBlockReason(device->productId)) QSKIP("the app itself would refuse to write to this keyboard");
     }
 
     void contract_startsClosed() { contract::startsClosed(make); }

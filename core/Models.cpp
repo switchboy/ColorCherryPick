@@ -129,6 +129,11 @@ std::optional<std::string> writeBlockReason(std::uint16_t pid) {
     return std::nullopt;
 }
 
+bool needsConfirmation(std::uint16_t pid) {
+    const ModelInfo *m = findModel(pid);
+    return m && isSupported(*m) && m->status != ModelStatus::Verified;
+}
+
 const char *statusText(ModelStatus status) {
     switch (status) {
     case ModelStatus::Verified: return "verified";

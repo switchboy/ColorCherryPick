@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QThread>
@@ -78,12 +79,15 @@ public:
     // Sends the editor's colours as one per-key frame (one write per call). Keys without a lighting
     // slot block it with an error. A null editor is ignored.
     Q_INVOKABLE void applyPerKey(ccp::PerKeyEditor *editor);
-    // The first per-key picture on a model that nobody has verified waits for a yes (the confirmationNeeded
-    // signal): confirmUnverified() sends it and remembers the model, declineUnverified() drops it.
+    // The first per-key picture on a model that this app has not been verified on waits for a yes. The decision is
+    // taken by the worker, next to the write, from the product id of the device that is really open: when it holds
+    // the picture back, confirmationNeeded names the model. confirmUnverified() sends the waiting picture and
+    // remembers the model, declineUnverified() drops it, and confirmationCancelled() says the question no longer
+    // applies (the keyboard went away or changed).
     Q_INVOKABLE void confirmUnverified();
     Q_INVOKABLE void declineUnverified();
     // Models (product ids) the user confirmed in an earlier run.
-    void setConfirmedModels(const std::set<int> &pids) { m_confirmed = pids; }
+    void setConfirmedModels(const std::set<int> &pids);
     Q_INVOKABLE void reconnect();
     // Sends the last failed Apply again (opening the device first if needed). No-op if none.
     Q_INVOKABLE void retry();
@@ -96,6 +100,7 @@ signals:
     void canRetryChanged();
     void deviceChanged();
     void confirmationNeeded(const QString &modelName);
+    void confirmationCancelled();
     void modelConfirmed(int productId); // remember it (the app stores the id)
     // The keys this keyboard has, derived from its own key table once per connection (or the full 00c4 drawing when
     // it cannot be read). Editors and previews follow it.
@@ -109,11 +114,13 @@ signals:
     void requestApply(const ccp::proto::Effect &effect);
     void requestApplyFrame(const ccp::FrameRequest &request);
     void requestProbe();
+    void requestConfirmModels(const QList<int> &pids);
 
 private slots:
     void onFinished(bool ok, bool connected, const QString &message);
     void onProbed(bool connected, const QString &message);
     void onRefused(const QString &reason);
+    void onConfirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
     void onDeviceSeen(int vendorId, int productId);
     void onLayoutRead(const ccp::DrawnLayout &layout) { emit layoutChanged(layout); }
     void pollTick();
@@ -128,6 +135,7 @@ private:
     void refreshProblem();
     void finishRequest();
     void clearDevice();
+    void cancelConfirmation();
     void setBusy(bool busy);
     // `sticky` errors (the last action failed while the keyboard stayed connected) are not
     // cleared by a successful background probe, only by the next action.
@@ -144,8 +152,9 @@ private:
     bool m_lastProblem = true;
     QString m_errorText;
     QString m_deviceName, m_deviceStatus, m_deviceNote;
-    int m_devicePid = 0;
-    std::set<int> m_confirmed;
+    int m_devicePid = 0;     // the model of the connected keyboard (0: none)
+    int m_awaitingPid = 0;   // the model the waiting picture is for
+    int m_lastSeenPid = 0;   // the last model seen, kept across a disconnect, to drop a stale Retry
     std::optional<FrameRequest> m_awaitingConfirmation;
     std::optional<Pending> m_pending;
     std::optional<Request> m_inFlight;   // what the worker is writing right now

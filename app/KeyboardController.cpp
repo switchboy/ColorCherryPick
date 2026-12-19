@@ -16,6 +16,11 @@ public:
         : m_factory(std::move(factory)) {}
 
 public slots:
+    // Models the user confirmed (earlier runs, or just now). Only this thread reads the set.
+    void confirmModels(const QList<int> &pids) {
+        for (int pid : pids) m_confirmed.insert(pid);
+    }
+
     // Created here so the backend lives and dies on the worker thread.
     void init() { m_backend = m_factory(); }
 
@@ -44,6 +49,12 @@ public slots:
         if (s.ok()) {
             announceDevice();
             if (refuse()) return;
+            // refuse() passed, so the device is known here.
+            const int pid = m_backend->device()->productId;
+            if (needsConfirmation(static_cast<std::uint16_t>(pid)) && !m_confirmed.count(pid)) {
+                emit confirmationRequested(pid, QString::fromStdString(describeDevice(static_cast<std::uint16_t>(pid)).name), request);
+                return; // nothing was written
+            }
             s = m_backend->applyFrame(request.frame, request.brightness);
         }
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
@@ -71,6 +82,8 @@ signals:
     void refused(const QString &reason);          // the model is not one we may write to: nothing was sent
     void deviceSeen(int vendorId, int productId);
     void layoutRead(const ccp::DrawnLayout &layout);
+    // A per-key picture for a model that has not been confirmed: held back, nothing written.
+    void confirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
 
 private:
     void announceDevice() {
@@ -94,7 +107,10 @@ private:
     // Lighting is only ever written to supported models, never to a board in service mode.
     bool refuse() {
         const auto d = m_backend->device();
-        if (!d) return false; // a backend that cannot tell (an injected opener) is trusted
+        if (!d) { // fail closed: a device that cannot be identified is never written to
+            emit refused(QStringLiteral("The keyboard could not be identified, so nothing was written."));
+            return true;
+        }
         const auto why = writeBlockReason(d->productId);
         if (!why) return false;
         emit refused(QString::fromStdString(*why));
@@ -107,6 +123,7 @@ private:
     KeyboardController::BackendFactory m_factory;
     std::unique_ptr<KeyboardBackend> m_backend;
     int m_layoutPid = -1; // product id whose key table was read on this connection
+    std::set<int> m_confirmed; // models whose per-key question was answered yes
 };
 
 KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalMs, QObject *parent)
@@ -114,11 +131,14 @@ KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalM
     qRegisterMetaType<ccp::proto::Effect>("ccp::proto::Effect");
     qRegisterMetaType<ccp::FrameRequest>("ccp::FrameRequest");
     qRegisterMetaType<ccp::DrawnLayout>("ccp::DrawnLayout");
+    qRegisterMetaType<QList<int>>("QList<int>");
     m_worker->moveToThread(&m_thread);
     connect(this, &KeyboardController::requestConnect, m_worker, &BackendWorker::connectDevice);
     connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyEffect);
     connect(this, &KeyboardController::requestApplyFrame, m_worker, &BackendWorker::applyFrame);
     connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
+    connect(this, &KeyboardController::requestConfirmModels, m_worker, &BackendWorker::confirmModels);
+    connect(m_worker, &BackendWorker::confirmationRequested, this, &KeyboardController::onConfirmationRequested);
     connect(m_worker, &BackendWorker::finished, this, &KeyboardController::onFinished);
     connect(m_worker, &BackendWorker::probed, this, &KeyboardController::onProbed);
     connect(m_worker, &BackendWorker::refused, this, &KeyboardController::onRefused);
@@ -213,24 +233,41 @@ void KeyboardController::applyPerKey(PerKeyEditor *editor) {
         refreshProblem();
         return;
     }
-    const FrameRequest request{result.frame, editor->frameBrightness()};
-    if (m_deviceStatus == "not verified" && !m_confirmed.count(m_devicePid)) {
-        m_awaitingConfirmation = request; // nothing is sent until the user says yes
-        emit confirmationNeeded(m_deviceName);
-        return;
-    }
-    submit(request);
+    // The worker decides whether this model must be confirmed first (see confirmationNeeded).
+    submit(FrameRequest{result.frame, editor->frameBrightness()});
+}
+
+void KeyboardController::setConfirmedModels(const std::set<int> &pids) {
+    emit requestConfirmModels(QList<int>(pids.begin(), pids.end()));
+}
+
+void KeyboardController::onConfirmationRequested(int productId, const QString &modelName, const FrameRequest &request) {
+    // Nothing was written. Keep the picture until the user answers; the device is fine, so this is not an error.
+    m_inFlight.reset();
+    m_awaitingConfirmation = request;
+    m_awaitingPid = productId;
+    updateConnection(true, QString(), false);
+    emit confirmationNeeded(modelName);
+    finishRequest();
 }
 
 void KeyboardController::confirmUnverified() {
     if (!m_awaitingConfirmation) return;
     const FrameRequest request = *m_awaitingConfirmation;
+    const int pid = m_awaitingPid;
     m_awaitingConfirmation.reset();
-    if (m_confirmed.insert(m_devicePid).second) emit modelConfirmed(m_devicePid);
+    emit requestConfirmModels(QList<int>{pid}); // queued before the picture, so the worker knows by then
+    emit modelConfirmed(pid);
     submit(request);
 }
 
 void KeyboardController::declineUnverified() { m_awaitingConfirmation.reset(); }
+
+void KeyboardController::cancelConfirmation() {
+    if (!m_awaitingConfirmation) return;
+    m_awaitingConfirmation.reset();
+    emit confirmationCancelled();
+}
 
 void KeyboardController::setLastFailed(const std::optional<Request> &request) {
     const bool before = canRetry();
@@ -258,7 +295,7 @@ void KeyboardController::setError(const QString &error, bool sticky) {
 }
 
 void KeyboardController::clearDevice() {
-    m_awaitingConfirmation.reset(); // the question belonged to this connection
+    cancelConfirmation(); // the question belonged to this connection
     m_devicePid = 0;
     if (m_deviceName.isEmpty() && m_deviceStatus.isEmpty() && m_deviceNote.isEmpty()) return;
     m_deviceName.clear();
@@ -269,7 +306,10 @@ void KeyboardController::clearDevice() {
 
 void KeyboardController::onDeviceSeen(int vendorId, int productId) {
     Q_UNUSED(vendorId) // always Cherry: discovery only returns vendor 046a
-    if (m_devicePid != productId) m_awaitingConfirmation.reset();
+    if (m_devicePid != productId) cancelConfirmation();
+    // A picture that failed on one model is not offered again on another one.
+    if (m_lastSeenPid != 0 && m_lastSeenPid != productId) setLastFailed(std::nullopt);
+    m_lastSeenPid = productId;
     m_devicePid = productId;
     const DeviceDescription d = describeDevice(static_cast<std::uint16_t>(productId));
     const QString name = QString::fromStdString(d.name), status = QString::fromStdString(d.status),
@@ -310,6 +350,7 @@ void KeyboardController::onProbed(bool connected, const QString &message) {
 void KeyboardController::onRefused(const QString &reason) {
     // Nothing was written, so there is nothing to retry: only tell the user why.
     m_inFlight.reset();
+    setLastFailed(std::nullopt);
     updateConnection(true, reason, true);
     finishRequest();
 }

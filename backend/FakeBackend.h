@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -19,21 +20,28 @@ public:
     Status open() override;
     void close() override;
     bool isOpen() const override { return m_open; }
-    std::optional<DeviceInfo> device() const override { return m_open ? std::optional<DeviceInfo>(m_device) : std::nullopt; }
+    std::optional<DeviceInfo> device() const override {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return (m_open && m_deviceKnown) ? std::optional<DeviceInfo>(m_device) : std::nullopt;
+    }
     Status applyEffect(const proto::Effect &effect) override;
     Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) override;
     Status readKeyTable(KeyTable &out) override;
 
-    // Test controls.
     void setDevicePresent(bool present) { m_present = present; }
-    void setKeyTable(const KeyTable &table) { m_keyTable = table; }
-    void setDevice(DeviceInfo device) { m_device = device; } // an unconfigured fake is a 046a:00c4
-    void failNextApply(ErrorCode code) { m_nextApplyFailure = code; }
-    const std::vector<proto::Effect> &applied() const { return m_applied; }
-    const std::vector<AppliedFrame> &frames() const { return m_frames; }
+    // Test controls. The test thread calls them while the controller's worker thread uses the fake, so all shared
+    // state sits behind one mutex and the recorders are returned by value.
+    void setKeyTable(const KeyTable &table) { std::lock_guard<std::mutex> l(m_mutex); m_keyTable = table; }
+    void setDevice(DeviceInfo device) { std::lock_guard<std::mutex> l(m_mutex); m_device = device; } // default 046a:00c4
+    void setDeviceKnown(bool known) { std::lock_guard<std::mutex> l(m_mutex); m_deviceKnown = known; } // false: device() has no answer
+    void failNextApply(ErrorCode code) { std::lock_guard<std::mutex> l(m_mutex); m_nextApplyFailure = code; }
+    std::vector<proto::Effect> applied() const { std::lock_guard<std::mutex> l(m_mutex); return m_applied; }
+    std::vector<AppliedFrame> frames() const { std::lock_guard<std::mutex> l(m_mutex); return m_frames; }
 
 private:
-    bool m_open = false;
+    mutable std::mutex m_mutex; // guards everything below except m_open and m_present
+    bool m_open = false;       // worker thread only
+    bool m_deviceKnown = true;
     std::atomic<bool> m_present{true}; // tests flip it from another thread
     std::optional<ErrorCode> m_nextApplyFailure;
     Status checkWritable();

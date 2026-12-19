@@ -55,6 +55,10 @@ inline bool isSupported(const ModelInfo &m) {
 // service/bootloader mode, unlisted devices and unsupported models. Reading the key table is not gated by this.
 std::optional<std::string> writeBlockReason(std::uint16_t pid);
 
+// true when per-key pictures for this model must be confirmed by the user once: a supported model that this app has
+// not been verified on. Unsupported and unlisted devices are refused outright, so there is nothing to confirm.
+bool needsConfirmation(std::uint16_t pid);
+
 const char *statusText(ModelStatus status);
 
 // How a device is presented to the user.

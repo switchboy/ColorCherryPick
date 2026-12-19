@@ -134,6 +134,12 @@ private slots:
         for (const char *pid : {"00e0", "00e1", "00e2", "00b8", "01a4", "0077", "00c3"}) // incl. the not-implemented legacy board
             QVERIFY2(rule.find(pid) == std::string::npos, pid);
     }
+    void onlyBoardsThisAppHasRunOnSkipTheQuestion() {
+        QVERIFY(!needsConfirmation(0x00C4));  // verified here
+        QVERIFY(needsConfirmation(0x00B7));   // not verified
+        QVERIFY(!needsConfirmation(0x00B8));  // refused anyway: nothing to confirm
+        QVERIFY(!needsConfirmation(0x1234));  // unlisted: refused anyway
+    }
     // ---- when the app must not write to a device ------------------------------------------------------
     void supportedModelsMayBeWrittenTo() {
         QVERIFY(!writeBlockReason(0x00C4).has_value());   // verified

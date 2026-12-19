@@ -481,6 +481,7 @@ ApplicationWindow {
         property string modelName: ""
         title: qsTr("This model has not been verified")
         modal: true
+        closePolicy: Popup.NoAutoClose   // only Yes or No answers it; Escape must not drop the picture silently
         anchors.centerIn: parent
         width: Math.min(root.width - 40, 460)
         standardButtons: Dialog.Yes | Dialog.No
@@ -500,5 +501,7 @@ ApplicationWindow {
             unverifiedDialog.modelName = modelName
             unverifiedDialog.open()
         }
+        // The keyboard went away or changed: the question no longer applies.
+        function onConfirmationCancelled() { unverifiedDialog.close() }
     }
 }
