@@ -7,7 +7,7 @@
 using namespace ccp;
 
 namespace {
-PreviewKey key(double x, double y) { return {x, y, 1, 1, "t", 1, -1}; }
+PreviewKey key(double x, double y) { return {x, y, 1, 1, "t", 1}; }
 bool near(Rgb a, Rgb b, int tol = 1) {
     return std::abs(a.r - b.r) <= tol && std::abs(a.g - b.g) <= tol && std::abs(a.b - b.b) <= tol;
 }

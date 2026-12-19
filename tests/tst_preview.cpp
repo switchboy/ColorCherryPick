@@ -1,5 +1,7 @@
 #include <QtTest>
 
+#include "core/KeySlots.h"
+
 #include <cmath>
 #include <set>
 #include <string>
@@ -45,7 +47,7 @@ private slots:
         std::set<int> hids;
         for (const PreviewKey &k : keys) {
             QVERIFY(std::string(k.name).size() > 0);
-            QVERIFY2(k.hid != 0 || k.slot >= 0, k.name); // an identity: a HID usage or a lighting slot
+            QVERIFY2(k.hid != 0 || specialKeySlot(k.name).has_value(), k.name); // an identity: a HID usage or a known special slot
             QVERIFY2(names.insert(k.name).second, k.name);
             if (k.hid != 0) QVERIFY2(hids.insert(k.hid).second, k.name);
         }

@@ -1,5 +1,6 @@
 #include "core/PerKeyColors.h"
 
+#include "core/KeySlots.h"
 #include "core/Layout.h"
 
 namespace ccp {
@@ -35,9 +36,9 @@ FrameResult buildFrame(const KeyColors &colors, const SlotMap &slotMap) {
     std::vector<bool> taken(proto::kKeySlots, false);
     for (std::size_t i = 0; i < keys.size(); ++i) {
         const Rgb color = colors.at(i);
-        // Keys without a HID usage carry their slot; the others are looked up by usage.
+        // Keys without a HID usage are known by name (KeySlots.cpp); the others are looked up by usage.
         std::optional<std::size_t> slot;
-        if (keys[i].slot >= 0) slot = static_cast<std::size_t>(keys[i].slot);
+        if (keys[i].hid == 0) slot = specialKeySlot(keys[i].name);
         else if (const auto it = slotMap.find(keys[i].hid); it != slotMap.end()) slot = it->second;
         // Two keys on one slot would let "the last one win" without a word: the later key is reported instead.
         if (!slot || *slot >= proto::kKeySlots || taken[*slot]) {
@@ -55,7 +56,7 @@ KeyColors keyColorsFromFrame(const proto::Frame &frame, const SlotMap &slotMap) 
     const auto &keys = previewKeys();
     for (std::size_t i = 0; i < keys.size(); ++i) {
         std::optional<std::size_t> slot;
-        if (keys[i].slot >= 0) slot = static_cast<std::size_t>(keys[i].slot);
+        if (keys[i].hid == 0) slot = specialKeySlot(keys[i].name);
         else if (const auto it = slotMap.find(keys[i].hid); it != slotMap.end()) slot = it->second;
         if (slot && *slot < frame.size()) colors.set(i, frame[*slot]);
     }

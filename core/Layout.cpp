@@ -1,5 +1,7 @@
 #include "core/Layout.h"
 
+#include "core/KeySlots.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -70,9 +72,9 @@ DrawnLayout layoutFromKeyTable(const KeyTable &table, std::uint16_t pid) {
             // The Cherry key and Fn have no usage; their slots are only known for the 00c4 (confirmed by eye), and
             // only trusted when the table still shows the special-key entry there.
             const bool special = std::strcmp(k.name, "Cherry") == 0 || std::strcmp(k.name, "Fn") == 0;
-            if (special && pid == kPid00c4 && k.slot >= 0 && table.hasKey(static_cast<std::size_t>(k.slot)) &&
-                table.entries[static_cast<std::size_t>(k.slot)].flags == 0xA0)
-                slot = k.slot;
+            if (special && pid == kPid00c4)
+                if (const auto known = specialKeySlot(k.name))
+                    if (table.hasKey(*known) && table.entries[*known].flags == 0xA0) slot = static_cast<int>(*known);
         }
         if (slot >= 0 && !used[static_cast<std::size_t>(slot)]) {
             used[static_cast<std::size_t>(slot)] = true;

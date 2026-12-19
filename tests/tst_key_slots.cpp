@@ -18,14 +18,32 @@ std::size_t slotOf(const char *name) {
 class TstKeySlots : public QObject {
     Q_OBJECT
 private slots:
-    void aSlotBeyondTheFrameIsNotASlot() {
+    // The drawing holds geometry and names only. The slots of the keys that have no HID usage live in one table, here.
+    void theSpecialKeysHaveTheirSlotsInTheSlotTableNotInTheDrawing() {
+        QCOMPARE(*specialKeySlot("Cherry"), std::size_t(6));
+        QCOMPARE(*specialKeySlot("Fn"), std::size_t(71));
+        QCOMPARE(*specialKeySlot("Calc"), std::size_t(102));
+        QCOMPARE(*specialKeySlot("Prev"), std::size_t(108));
+        QCOMPARE(*specialKeySlot("PlayPause"), std::size_t(114));
+        QCOMPARE(*specialKeySlot("Next"), std::size_t(120));
+        QVERIFY(!specialKeySlot("W").has_value());       // a key with a HID usage is not special
+        QVERIFY(!specialKeySlot("Nonsense").has_value());
+        QVERIFY(!specialKeySlot("").has_value());
+    }
+    void everySpecialSlotIsInsideTheFrameAndUnique() {
+        std::set<std::size_t> seen;
+        for (const char *name : {"Cherry", "Fn", "Calc", "Prev", "PlayPause", "Next"}) {
+            const auto slot = specialKeySlot(name);
+            QVERIFY2(slot.has_value(), name);
+            QVERIFY2(*slot < proto::kKeySlots, name);
+            QVERIFY2(seen.insert(*slot).second, name);
+        }
+    }
+    void aDrawnKeyWithoutAUsageOrASpecialSlotHasNoSlot() {
         PreviewKey key;
-        key.slot = static_cast<int>(proto::kKeySlots); // one past the end
+        key.name = "Mystery";
+        key.hid = 0;
         QVERIFY(!keySlot(key).has_value());
-        key.slot = 5000;
-        QVERIFY(!keySlot(key).has_value());
-        key.slot = static_cast<int>(proto::kKeySlots) - 1;
-        QCOMPARE(*keySlot(key), proto::kKeySlots - 1);
     }
     void everyDrawnKeyHasASlotInsideTheMatrix() {
         for (const PreviewKey &k : previewKeys()) {

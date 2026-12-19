@@ -18,7 +18,6 @@ struct PreviewKey {
     double w = 1, h = 1;
     const char *name = "";
     std::uint8_t hid = 0; // USB HID usage id, keyboard/keypad page (0x07); 0 for keys without one
-    int slot = -1;        // lighting slot for keys that have no HID usage (Cherry, Fn, media), else -1
 };
 
 constexpr double kPreviewWidth = 22.5;

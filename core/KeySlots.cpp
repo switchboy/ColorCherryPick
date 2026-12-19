@@ -1,11 +1,18 @@
 #include "core/KeySlots.h"
 
+#include <cstring>
+
 namespace ccp {
 
-// Generated from the keyboard's own GetKeymap answer (docs/spike-2.md, entries with flags 0x20), for the
-// keys of our drawing. The slots of W A S D, the arrows, Esc, Space and numpad Enter were also confirmed by
-// lighting them and looking. Keys without a HID usage (Cherry, Fn, calculator, media) carry their slot in
-// the layout itself, each confirmed by eye.
+// WHAT IS TRUE HERE, AND WHAT WINS. This file holds the slots of the CHERRY MX BOARD 2.0S FL RGB (046a:00c4) as confirmed
+// on that keyboard. It is a fallback and a regression guard, not the source of truth: at run time the app asks the keyboard
+// for its own key table (core/KeyTable.h) and builds the layout from THAT (core/Layout.h); this table is used only when the
+// table cannot be read, for the 00c4, and tests/tst_layout.cpp requires that the live table and this one agree. If they
+// ever disagree, the live table is right and this file is stale.
+//
+// slotMap00c4: generated from the keyboard's own GetKeymap answer (docs/spike-2.md, entries with flags 0x20), for the keys
+// of our drawing. The slots of W A S D, the arrows, Esc, Space and numpad Enter were also confirmed by lighting them and
+// looking. specialKeySlot (below): the keys without a HID usage, each confirmed by eye.
 const SlotMap &slotMap00c4() {
     static const SlotMap map = {
     {0x04, 9}, // A
@@ -115,11 +122,22 @@ const SlotMap &slotMap00c4() {
     return map;
 }
 
+std::optional<std::size_t> specialKeySlot(const char *name) {
+    // Found by lighting one slot at a time on a 00c4 and asking which key lit (docs/spike-2.md). They have no HID usage in
+    // the keyboard's table that we can match by, so they are known by name.
+    struct Special {
+        const char *name;
+        std::size_t slot;
+    };
+    static const Special kSpecial[] = {{"Cherry", 6}, {"Fn", 71}, {"Calc", 102}, {"Prev", 108}, {"PlayPause", 114}, {"Next", 120}};
+    if (!name) return std::nullopt;
+    for (const Special &s : kSpecial)
+        if (std::strcmp(s.name, name) == 0) return s.slot;
+    return std::nullopt;
+}
+
 std::optional<std::size_t> keySlot(const PreviewKey &key) {
-    if (key.slot >= 0) {
-        if (static_cast<std::size_t>(key.slot) >= proto::kKeySlots) return std::nullopt; // not a slot of the frame
-        return static_cast<std::size_t>(key.slot);
-    }
+    if (key.hid == 0) return specialKeySlot(key.name);
     const auto it = slotMap00c4().find(key.hid);
     if (it == slotMap00c4().end()) return std::nullopt;
     return it->second;

@@ -13,7 +13,11 @@ namespace ccp {
 // USB HID usage -> slot, for keys that have a HID usage.
 const SlotMap &slotMap00c4();
 
-// The slot of a key of the drawing: its own slot for keys without HID usage, else via the map.
+// The slot of a key without a HID usage, by its name in the drawing: the Cherry key, Fn, the calculator and the three
+// media keys. nullopt for any other name. This is where that knowledge lives; the drawing holds only geometry and names.
+std::optional<std::size_t> specialKeySlot(const char *name);
+
+// The slot of a key of the drawing: through the map for keys with a HID usage, through specialKeySlot for the others.
 std::optional<std::size_t> keySlot(const PreviewKey &key);
 
 } // namespace ccp

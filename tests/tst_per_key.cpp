@@ -106,7 +106,7 @@ private slots:
         const FrameResult r = buildFrame(k, SlotMap{});
         // Keys that carry their own slot (Cherry, Fn, calculator, media) still land; the rest cannot.
         std::size_t own = 0;
-        for (const PreviewKey &key : previewKeys()) own += key.slot >= 0 ? 1 : 0;
+        for (const PreviewKey &key : previewKeys()) own += specialKeySlot(key.name).has_value() ? 1 : 0;
         QCOMPARE(r.unmapped.size(), k.size() - own);
         int lit = 0;
         for (const Rgb &c : r.frame) lit += (c == Rgb{}) ? 0 : 1;
