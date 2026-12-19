@@ -215,7 +215,7 @@ Status HidrawBackend::exchange(const proto::Report &packet) {
     proto::Report echo{};
     ssize_t got = 0;
     Status s = readOwnReport(echo, got);
-    if (!s.ok()) return s; // Timeout keeps the fd open: the caller decides how to wind down
+    if (!s.ok()) return s; // like every failure: the fd stays open and the caller closes it
 
     if (!echoMatches(echo, got, packet))
         return Status::failure(ErrorCode::ProtocolError,
@@ -230,10 +230,12 @@ void HidrawBackend::abortTransaction() {
     if (!writeReport(end)) {
         return;
     }
-    // Wait for the echo of THIS packet. A late echo of the packet that failed may arrive first; accepting it would
-    // leave the End echo behind, to be mistaken for the answer to the next packet. Bounded: a few reports, each within
-    // the normal timeout. If the End echo never comes, the device state is unknown and the next operation must start
-    // from a fresh open.
+    // The caller closes the connection after any failure (see KeyboardBackend.h), so this is not about reusing it. It is about
+    // leaving the keyboard properly: the End packet ends the transaction we started, and its echo says the keyboard has
+    // processed it before the connection goes away.
+    // Wait for the echo of THIS packet. A late echo of the packet that failed may arrive first; accepting it would take it
+    // for the End echo. Bounded: at most 8 reports, each within the normal timeout (about 4 s in the worst case: kept on
+    // purpose). If the End echo never comes, the keyboard's state is unknown; the caller closes anyway.
     for (int i = 0; i < 8; ++i) {
         proto::Report echo{};
         ssize_t got = 0;
@@ -260,7 +262,12 @@ Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
         if (!s.ok()) {
             // Packets 0..3 (start, set, trailer, end) are the transaction. A per-key frame goes on after it with its
             // data chunks: a failure there leaves part of the picture written, and nothing known can undo that, so the
-            // connection is dropped and the caller is told; applying again rewrites the whole picture.
+            // caller is told (PartialFrame); applying again rewrites the whole picture.
+            //
+            // DECISION TO REVISIT: the End packet itself (i == 3) counts as "inside the transaction". If it is the one that
+            // failed, windDown sends End once more. That is a packet we already know and it is harmless if the first one did
+            // arrive, but it means End may be sent twice. Kept for now; if a model turns out to dislike it, treat i == 3 like
+            // the data chunks instead (report and let the caller close, without a second End).
             windDown(s, i <= 3);
             if (i > 3) {
                 return Status::failure(ErrorCode::PartialFrame,
