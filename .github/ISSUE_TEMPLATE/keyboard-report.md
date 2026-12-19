@@ -5,7 +5,7 @@ about: Tell us how the app behaves on your Cherry keyboard
 
 **Keyboard model** (as printed on it or in the box):
 
-**Output of `lsusb -d 046a:`**
+**Output of `lsusb -d 046a:`** (the app's "Copy report" button fills this in for you)
 
 **What the app's footer says** (model name and status):
 

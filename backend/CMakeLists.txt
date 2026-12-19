@@ -1,6 +1,7 @@
 add_library(ccp_backend STATIC
   HidDescriptor.cpp
   HidrawDiscovery.cpp
+  UsbInfo.cpp
   HidrawBackend.cpp
   HidrawExchange.cpp
   HidrawTransactions.cpp)

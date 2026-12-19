@@ -11,6 +11,7 @@
 #include "app/PerKeyEditor.h"
 #include "core/Layout.h"
 #include "core/ModeInfo.h"
+#include "backend/UsbInfo.h"
 #include "core/Models.h"
 
 namespace ccp {
@@ -473,7 +474,8 @@ void KeyboardController::setLastFailed(const std::optional<Request> &request) {
 // Shaped like .github/ISSUE_TEMPLATE/keyboard-report.md so that it can be pasted into a new issue as it is. It states what the
 // app knows (model, status, what was tried, what went wrong, how the key table was read) and the system version. It never holds
 // report contents, paths from the user's home folder, the user's name or the machine's name (the system's udev rule path is
-// included: it is what a permission problem needs); `lsusb` is asked of the user, not run.
+// included: it is what a permission problem needs). The USB lines `lsusb -d 046a:` would show are read from sysfs by the app
+// (no program is run; serial numbers are never read).
 static QString udevRuleNote() {
     for (const char *path : {"/etc/udev/rules.d/70-cherry-rgb.rules", "/usr/lib/udev/rules.d/70-cherry-rgb.rules",
                              "/usr/local/lib/udev/rules.d/70-cherry-rgb.rules", "/lib/udev/rules.d/70-cherry-rgb.rules"})
@@ -504,7 +506,16 @@ QString KeyboardController::issueReport() const {
     const QString happened = m_errorText.isEmpty() ? tr("(no error is showing; describe what you saw)") : m_errorText;
     QString r;
     r += "**Keyboard model:** " + model + ids + "\n\n";
-    r += tr("**Output of `lsusb -d 046a:`**") + "\n" + tr("_please paste it here (the app does not run it)_") + "\n\n";
+    // What `lsusb -d 046a:` would print, read from sysfs by the app itself (no program is run, serial numbers are not read).
+    r += tr("**Output of `lsusb -d 046a:`**") + "\n";
+    const auto usb = listUsbDevices(kCherryVendorId, m_usbRoot.toStdString());
+    if (usb.empty()) {
+        r += tr("_could not be read by the app: please run `lsusb -d 046a:` and paste the output here_") + "\n\n";
+    } else {
+        r += "```\n";
+        for (const UsbDeviceInfo &d : usb) r += QString::fromStdString(formatLsusbLine(d)) + "\n";
+        r += "```\n\n";
+    }
     r += tr("**What the app's footer says:** ") + footer + (m_deviceNote.isEmpty() ? QString() : " \u2014 " + m_deviceNote) + "\n\n";
     r += tr("**What did you try?** ") + (m_lastAction.isEmpty() ? tr("(nothing yet)") : m_lastAction) + "\n\n";
     r += tr("**What happened?** ") + happened + "\n\n";

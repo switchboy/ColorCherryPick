@@ -110,6 +110,7 @@ public:
     // tried, what went wrong, how the key table was read and the system version. No report contents, paths or names.
     Q_INVOKABLE QString issueReport() const;
     Q_INVOKABLE void copyIssueReport(); // puts issueReport() on the clipboard
+    void setUsbSysfsRoot(const QString &root) { m_usbRoot = root; } // where the report reads the USB devices (tests point it elsewhere)
     Q_INVOKABLE void reconnect();
     // Chooses which keyboard is controlled and connects to it. The chosen keyboard is never silently replaced by another one:
     // if it is unplugged, nothing is written anywhere. Ignored while a request is running.
@@ -186,6 +187,7 @@ private:
     QString m_errorText;
     QString m_deviceName, m_deviceStatus, m_deviceNote;
     QVariantList m_devices;
+    QString m_usbRoot = QStringLiteral("/sys/bus/usb/devices");
     QString m_lastAction; // what the user last asked for, in words, for the issue report
     QString m_tableNote;  // how the key table was read, for the issue report
     bool m_looseEcho = false;

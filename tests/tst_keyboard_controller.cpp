@@ -5,6 +5,7 @@
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QSysInfo>
+#include <QTemporaryDir>
 
 #include <atomic>
 #include <QThread>
@@ -676,6 +677,32 @@ private slots:
         c.enableLooseEcho();
         QTRY_VERIFY(!c.busy());
         QVERIFY(c.issueReport().contains("Loose checking: on"));
+    }
+    void theReportListsTheCherryUsbDevicesLikeLsusbSoTheUserNeedsToRunNothing() {
+        QTemporaryDir tmp;
+        const QString dev = tmp.path() + "/1-2";
+        QDir().mkpath(dev);
+        for (const auto &[name, value] : std::vector<std::pair<QString, QString>>{{"idVendor", "046a"}, {"idProduct", "00c4"}, {"busnum", "1"},
+                                                                                {"devnum", "5"}, {"manufacturer", "Cherry GmbH"},
+                                                                                {"product", "CHERRY MX BOARD 2.0S FL RGB"}, {"serial", "SECRET-0042"}}) {
+            QFile f(dev + "/" + name);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(value.toUtf8() + "\n");
+        }
+        KeyboardController c(factory(), 0);
+        c.setUsbSysfsRoot(tmp.path());
+        QTRY_VERIFY(!c.deviceName().isEmpty());
+        const QString report = c.issueReport();
+        QVERIFY2(report.contains("Bus 001 Device 005: ID 046a:00c4 Cherry GmbH CHERRY MX BOARD 2.0S FL RGB"), qPrintable(report));
+        QVERIFY(!report.contains("SECRET-0042")); // serial numbers identify one unit
+        QVERIFY(!report.contains("please paste it here")); // nothing is left for the user to do
+    }
+    void ifNothingCanBeReadTheReportSaysWhatToRunInstead() {
+        KeyboardController c(factory(), 0);
+        c.setUsbSysfsRoot("/definitely/not/there");
+        QTRY_VERIFY(!c.deviceName().isEmpty());
+        QVERIFY(c.issueReport().contains("lsusb -d 046a:"));
+        QVERIFY(c.issueReport().contains("could not be read"));
     }
     void theReportTellsHowTheKeyTableWasRead() {
         KeyboardController c(factory(), 0);
