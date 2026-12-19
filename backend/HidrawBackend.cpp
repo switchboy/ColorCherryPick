@@ -69,10 +69,14 @@ Status openKeyboard(const DiscoveryPaths &paths, const std::function<bool(int, c
     if (lastErrno == EACCES || lastErrno == EPERM)
         return Status::failure(ErrorCode::PermissionDenied,
                                "Permission denied opening " + lastTried->devPath +
-                                   ". Install the udev rule (packaging/udev) and replug the keyboard.");
+                                   ". The udev rule 70-cherry-rgb.rules is missing or was removed: install it (packaging/udev) "
+                                   "and replug the keyboard.");
     if (lastErrno == ENODEV)
         return Status::failure(ErrorCode::DeviceNotFound,
-                               lastTried->devPath + " is no longer the keyboard that was found (it was unplugged or replaced)");
+                               "The keyboard changed while the app was connecting to it (" + lastTried->devPath +
+                                   " is no longer the keyboard that was found: it was unplugged or replaced), so nothing was "
+                                   "written. The app reconnects by itself shortly, or press Reconnect. Wait for that before you "
+                                   "apply anything.");
     return Status::failure(ErrorCode::IoError,
                            "Cannot open " + lastTried->devPath + ": " + errnoText(lastErrno));
 }

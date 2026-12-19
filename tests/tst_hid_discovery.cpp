@@ -250,6 +250,33 @@ private slots:
         QVERIFY(!b.isOpen());
         QVERIFY(!b.device().has_value());
         QCOMPARE(s.code(), ErrorCode::DeviceNotFound);
+        // The message must make the user wary of applying, and say that the app recovers by itself.
+        const QString message = QString::fromStdString(s.message());
+        QVERIFY2(message.contains("nothing was written"), qPrintable(message));
+        QVERIFY2(message.contains("reconnect", Qt::CaseInsensitive), qPrintable(message));
+        QVERIFY2(message.contains("before you apply", Qt::CaseInsensitive), qPrintable(message));
+    }
+    void aNodeTheUserMayNotOpenSaysWhichUdevRuleIsMissingOrWasRemoved() {
+        if (::geteuid() == 0) QSKIP("root can open anything");
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw3", "0003:0000046A:000000C4", kVendorDescriptor);
+        QDir().mkpath(root + "/dev");
+        QFile node(root + "/dev/hidraw3");
+        QVERIFY(node.open(QIODevice::WriteOnly));
+        node.close();
+        QVERIFY(QFile::setPermissions(root + "/dev/hidraw3", QFileDevice::Permissions()));
+        HidrawBackend::Options o;
+        o.discovery.sysClassHidraw = (root + "/sys").toStdString();
+        o.discovery.devRoot = (root + "/dev").toStdString();
+        HidrawBackend b(o);
+        const Status s = b.open();
+        QCOMPARE(s.code(), ErrorCode::PermissionDenied);
+        const QString message = QString::fromStdString(s.message());
+        QVERIFY2(message.contains("70-cherry-rgb.rules"), qPrintable(message)); // names the file, also useful if it was removed
+        QVERIFY2(message.contains("missing") || message.contains("removed"), qPrintable(message));
+        QVERIFY2(message.contains("replug"), qPrintable(message));
     }
     void discoveryHandlesMissingSysfs() {
         DiscoveryPaths paths;
