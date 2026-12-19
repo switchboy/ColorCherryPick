@@ -32,6 +32,9 @@ enum class Mode {
     KeyTableBadChecksum,  // a reply whose header checksum is wrong
     KeyTableWrongCommand, // answers a keymap query as if it were another command
     KeyTableDiesHalfway,  // answers the first 5 packets, then nothing
+    WrongEchoAtChunk,     // echoes everything, except the 6th packet (a data chunk) gets a wrong reply
+    FloodThenEcho,        // a backlog of foreign reports is waiting when the connection opens
+    LateWrongEchoThenEnd, // the first packet's reply is wrong AND late; the end echo comes promptly
 };
 
 // A simulated keyboard on one end of a SOCK_SEQPACKET pair (keeps message
@@ -58,6 +61,11 @@ class TstHidrawBackend : public QObject {
             if (::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) != 0)
                 return Status::failure(ErrorCode::IoError, "socketpair");
             const Mode mode = m_mode;
+            if (mode == Mode::FloodThenEcho) {
+                const unsigned char noise[] = {0x03, 0xde, 0xad, 0xbe, 0xef};
+                for (int i = 0; i < 600; ++i)
+                    if (::send(pair[1], noise, sizeof(noise), MSG_DONTWAIT | MSG_NOSIGNAL) < 0) break;
+            }
             if (mode == Mode::StaleThenEcho) {
                 const proto::Report stale = proto::transactionEnd();
                 (void)::write(pair[1], stale.data(), stale.size());
@@ -125,6 +133,23 @@ class TstHidrawBackend : public QObject {
                         const proto::Report wrong = proto::setTrailer();
                         if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
                         continue;
+                    }
+                    if (mode == Mode::WrongEchoAtChunk && count == 6) {
+                        const proto::Report wrong = proto::setTrailer();
+                        if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
+                        continue;
+                    }
+                    if (mode == Mode::LateWrongEchoThenEnd) {
+                        if (count == 1) { // answers the first packet wrongly...
+                            const proto::Report wrong = proto::setTrailer();
+                            if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
+                            // ...and then, late, also sends the real echo of that packet
+                            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+                            if (::write(deviceFd, r.data(), r.size()) < 0) break;
+                            continue;
+                        }
+                        // the end echo is slower than the late echo, so an abort that accepts "any report" gets it wrong
+                        if (r == proto::transactionEnd()) std::this_thread::sleep_for(std::chrono::milliseconds(40));
                     }
                     if (mode == Mode::WrongOnceThenSlowEnd) {
                         if (count == 1) {
@@ -249,7 +274,9 @@ private slots:
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
         QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
-        QVERIFY(b.isOpen());
+        // This device answers EVERY packet wrongly, the end packet too, so the transaction could not be confirmed as
+        // closed: the connection is dropped and the next Apply starts from a fresh open.
+        QVERIFY(!b.isOpen());
     }
     void hangUpIsIoErrorAndCloses() {
         m_mode = Mode::HangUp;
@@ -320,6 +347,42 @@ private slots:
         QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
         const Status again = b.applyStatic({2, 2, 2}, proto::Brightness::Low); // right away
         QVERIFY2(again.ok(), again.message().c_str());
+    }
+    void theAbortWaitsForTheEndEchoNotForTheLateEchoOfTheFailedPacket() {
+        m_mode = Mode::LateWrongEchoThenEnd;
+        HidrawBackend b(options(400));
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QVERIFY(b.isOpen());
+        // The late echo of the first packet was swallowed by the abort, not left behind for the next Apply.
+        const Status again = b.applyStatic({2, 2, 2}, proto::Brightness::Low);
+        QVERIFY2(again.ok(), again.message().c_str());
+    }
+    void aFailureInTheDataChunksClosesTheBackendSoTheNextApplyStartsClean() {
+        m_mode = Mode::WrongEchoAtChunk;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        proto::Frame frame{};
+        frame[0] = {1, 2, 3};
+        const Status s = b.applyFrame(frame, proto::Brightness::High);
+        QCOMPARE(s.code(), ErrorCode::ProtocolError);
+        QVERIFY(!b.isOpen()); // part of the picture may have been written: do not carry on with this connection
+    }
+    void aTimeoutOfZeroMeansTheDefaultNotInstantFailure() {
+        HidrawBackend b(options(0));
+        QVERIFY(b.open().ok());
+        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        QVERIFY2(s.ok(), s.message().c_str());
+    }
+    void aStreamOfUnsolicitedReportsBeforeTheFirstPacketDoesNotStallTheStart() {
+        m_mode = Mode::FloodThenEcho;
+        HidrawBackend b(options(2000));
+        QVERIFY(b.open().ok());
+        QElapsedTimer t;
+        t.start();
+        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        QVERIFY2(s.ok(), s.message().c_str());
+        QVERIFY2(t.elapsed() < 1500, "the start took far too long");
     }
     void foreignReportBytesNeverAppearInErrorMessages() {
         const char *secrets[] = {"dead", "beef", "cafe", "babe"};

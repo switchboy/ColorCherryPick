@@ -77,7 +77,8 @@ public:
     virtual Status applyEffect(const proto::Effect &effect) = 0;
 
     // Sets one colour per key. WRITES KEYBOARD MEMORY: call once per user action,
-    // never at animation rate. Same error behaviour as applyEffect.
+    // never at animation rate. Same error behaviour as applyEffect. If it fails part way through the data chunks the
+    // keyboard may hold a mix of the old and the new picture and the backend closes itself; applying again rewrites it.
     virtual Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) = 0;
 
     // READ-ONLY. Asks the keyboard for its own key table (which key belongs to which lighting slot) with the

@@ -1,7 +1,9 @@
 #include "backend/HidrawDiscovery.h"
 
 #include <algorithm>
-#include <cstdio>
+#include <charconv>
+#include <cstdlib>
+#include <limits>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -15,14 +17,33 @@ namespace ccp {
 
 namespace {
 
-// Parses "HID_ID=0003:0000046A:000000C4" from a uevent file.
+constexpr unsigned kBusUsb = 3; // BUS_USB in <linux/input.h>
+
+// One hexadecimal field that must fit `max`; anything else (empty, trailing junk, too big) is refused instead of
+// being truncated into a different id.
+bool parseHexField(const std::string &text, unsigned long max, unsigned long &out) {
+    if (text.empty() || text.size() > 8) return false;
+    char *end = nullptr;
+    out = std::strtoul(text.c_str(), &end, 16);
+    return end == text.c_str() + text.size() && out <= max;
+}
+
+// Parses "HID_ID=0003:0000046A:000000C4" from a uevent file. Only USB devices (bus 3) are accepted: a Bluetooth or
+// virtual device that reports the same ids would be sent USB-shaped packets.
 bool readHidId(const fs::path &uevent, std::uint16_t &vendor, std::uint16_t &product) {
     std::ifstream in(uevent);
     std::string line;
     while (std::getline(in, line)) {
         if (line.rfind("HID_ID=", 0) != 0) continue;
-        unsigned bus = 0, v = 0, p = 0;
-        if (std::sscanf(line.c_str(), "HID_ID=%x:%x:%x", &bus, &v, &p) != 3) return false;
+        const std::string value = line.substr(7);
+        const auto a = value.find(':');
+        const auto b = a == std::string::npos ? a : value.find(':', a + 1);
+        if (b == std::string::npos) return false;
+        unsigned long bus = 0, v = 0, p = 0;
+        if (!parseHexField(value.substr(0, a), 0xFFFF, bus) || !parseHexField(value.substr(a + 1, b - a - 1), 0xFFFF, v) ||
+            !parseHexField(value.substr(b + 1), 0xFFFF, p))
+            return false;
+        if (bus != kBusUsb) return false;
         vendor = static_cast<std::uint16_t>(v);
         product = static_cast<std::uint16_t>(p);
         return true;
@@ -30,9 +51,13 @@ bool readHidId(const fs::path &uevent, std::uint16_t &vendor, std::uint16_t &pro
     return false;
 }
 
+// At most kMaxDescriptorBytes: sysfs is the kernel's, but the root is configurable and the worker thread reads it.
 std::vector<std::uint8_t> readFile(const fs::path &path) {
     std::ifstream in(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::vector<std::uint8_t> data(kMaxDescriptorBytes);
+    in.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(data.size()));
+    data.resize(static_cast<std::size_t>(in.gcount()));
+    return data;
 }
 
 } // namespace
@@ -59,13 +84,18 @@ std::vector<HidrawNode> findCherryControlNodes(const DiscoveryPaths &paths) {
         result.push_back(node);
     }
     // hidraw10 must come after hidraw2, so compare the numeric suffix first.
+    // from_chars does not throw: a hostile name with a huge number (it would overflow stol and abort the worker thread)
+    // simply sorts last.
     auto number = [](const std::string &path) {
         const auto pos = path.find_last_not_of("0123456789");
         const std::string digits = path.substr(pos + 1);
-        return digits.empty() ? -1L : std::stol(digits);
+        if (digits.empty()) return -1LL;
+        long long value = 0;
+        const auto r = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        return r.ec == std::errc() ? value : std::numeric_limits<long long>::max();
     };
     std::sort(result.begin(), result.end(), [&](const HidrawNode &a, const HidrawNode &b) {
-        const long na = number(a.devPath), nb = number(b.devPath);
+        const long long na = number(a.devPath), nb = number(b.devPath);
         return na != nb ? na < nb : a.devPath < b.devPath;
     });
     return result;

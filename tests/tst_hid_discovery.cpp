@@ -140,6 +140,7 @@ private slots:
         HidrawBackend::Options o;
         o.discovery.sysClassHidraw = (root + "/sys").toStdString();
         o.discovery.devRoot = (root + "/dev").toStdString();
+        o.nodeCheck = [](int, const HidrawNode &) { return true; }; // a regular file is no hidraw node: skip the ioctl
         HidrawBackend b(o);
         QVERIFY(!b.device().has_value()); // nothing open yet
         QVERIFY(b.open().ok());
@@ -148,6 +149,73 @@ private slots:
         QCOMPARE(b.device()->productId, std::uint16_t(0x00B7));
         b.close();
         QVERIFY(!b.device().has_value());
+    }
+    void aBluetoothOrVirtualNodeIsNotACherryUsbKeyboard() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw1", "0005:0000046A:000000C4", kVendorDescriptor); // bus 5: Bluetooth
+        addNode(root, "hidraw2", "0003:0000046A:000000C4", kVendorDescriptor); // bus 3: USB
+        DiscoveryPaths paths{(root + "/sys").toStdString(), (root + "/dev").toStdString()};
+        const auto nodes = findCherryControlNodes(paths);
+        QCOMPARE(nodes.size(), std::size_t(1));
+        QVERIFY(nodes[0].devPath.find("hidraw2") != std::string::npos);
+    }
+    void idsThatDoNotFitSixteenBitsAreNotTruncatedIntoACherry() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw1", "0003:0001046A:000000C4", kVendorDescriptor); // vendor 0x1046A, not 0x046A
+        addNode(root, "hidraw2", "0003:0000046A:000100C4", kVendorDescriptor); // product 0x100C4
+        addNode(root, "hidraw3", "0003:0000046A:zz", kVendorDescriptor);       // not hex
+        DiscoveryPaths paths{(root + "/sys").toStdString(), (root + "/dev").toStdString()};
+        QVERIFY(findCherryControlNodes(paths).empty());
+    }
+    void aHostileNodeNameWithAHugeNumberDoesNotThrow() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw99999999999999999999999", "0003:0000046A:000000C4", kVendorDescriptor);
+        addNode(root, "hidraw2", "0003:0000046A:000000C4", kVendorDescriptor);
+        DiscoveryPaths paths{(root + "/sys").toStdString(), (root + "/dev").toStdString()};
+        const auto nodes = findCherryControlNodes(paths); // must neither throw nor terminate
+        QCOMPARE(nodes.size(), std::size_t(2));
+        QVERIFY(nodes[0].devPath.find("hidraw2") != std::string::npos); // the huge one sorts last
+    }
+    void anOversizedDescriptorIsNotReadWholeAndSoNotMatched() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        Bytes big(kMaxDescriptorBytes + 100, 0x00);
+        big.insert(big.end(), kVendorDescriptor.begin(), kVendorDescriptor.end()); // the report sits beyond the cap
+        addNode(root, "hidraw1", "0003:0000046A:000000C4", big);
+        DiscoveryPaths paths{(root + "/sys").toStdString(), (root + "/dev").toStdString()};
+        QVERIFY(findCherryControlNodes(paths).empty());
+    }
+    void theOpenedNodeIsCheckedAgainstWhatDiscoverySaw() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw3", "0003:0000046A:000000B7", kVendorDescriptor);
+        QDir().mkpath(root + "/dev");
+        QFile node(root + "/dev/hidraw3");
+        QVERIFY(node.open(QIODevice::WriteOnly));
+        node.close();
+        HidrawBackend::Options o;
+        o.discovery.sysClassHidraw = (root + "/sys").toStdString();
+        o.discovery.devRoot = (root + "/dev").toStdString();
+        int checks = 0;
+        o.nodeCheck = [&](int, const HidrawNode &n) { // another device took over the node name
+            ++checks;
+            return n.productId == 0x1234;
+        };
+        HidrawBackend b(o);
+        const Status s = b.open();
+        QVERIFY(!s.ok());
+        QCOMPARE(checks, 1);
+        QVERIFY(!b.isOpen());
+        QVERIFY(!b.device().has_value());
+        QCOMPARE(s.code(), ErrorCode::DeviceNotFound);
     }
     void discoveryHandlesMissingSysfs() {
         DiscoveryPaths paths;

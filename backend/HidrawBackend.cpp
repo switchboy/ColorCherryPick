@@ -7,7 +7,9 @@
 #include <string>
 
 #include <fcntl.h>
+#include <linux/hidraw.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 #include "backend/HidrawDiscovery.h"
@@ -29,7 +31,17 @@ std::string headHex(const proto::Report &r, std::size_t count = 12) {
     return out;
 }
 
-Status openKeyboard(const DiscoveryPaths &paths, int &fd, std::optional<DeviceInfo> *info) {
+// Does the node we just opened still belong to the device discovery described? hidraw numbers are reused after an
+// unplug, so between "found hidraw3" and open() a different device (or none) may be behind that name.
+bool nodeIsTheDiscoveredDevice(int fd, const HidrawNode &node) {
+    hidraw_devinfo info{};
+    if (::ioctl(fd, HIDIOCGRAWINFO, &info) < 0) return false; // not a hidraw node at all
+    return info.bustype == 3 /* BUS_USB */ && static_cast<std::uint16_t>(info.vendor) == node.vendorId &&
+           static_cast<std::uint16_t>(info.product) == node.productId;
+}
+
+Status openKeyboard(const DiscoveryPaths &paths, const std::function<bool(int, const HidrawNode &)> &check, int &fd,
+                    std::optional<DeviceInfo> *info) {
     const auto nodes = findCherryControlNodes(paths);
     if (nodes.empty())
         return Status::failure(ErrorCode::DeviceNotFound,
@@ -40,8 +52,15 @@ Status openKeyboard(const DiscoveryPaths &paths, int &fd, std::optional<DeviceIn
     for (const auto &node : nodes) {
         fd = ::open(node.devPath.c_str(), O_RDWR | O_CLOEXEC);
         if (fd >= 0) {
-            if (info) *info = DeviceInfo{node.vendorId, node.productId};
-            return Status::success();
+            if (check(fd, node)) {
+                if (info) *info = DeviceInfo{node.vendorId, node.productId};
+                return Status::success();
+            }
+            ::close(fd); // someone else's device: never write to it
+            fd = -1;
+            lastErrno = ENODEV;
+            lastTried = &node;
+            continue;
         }
         lastErrno = errno;
         lastTried = &node;
@@ -51,6 +70,9 @@ Status openKeyboard(const DiscoveryPaths &paths, int &fd, std::optional<DeviceIn
         return Status::failure(ErrorCode::PermissionDenied,
                                "Permission denied opening " + lastTried->devPath +
                                    ". Install the udev rule (packaging/udev) and replug the keyboard.");
+    if (lastErrno == ENODEV)
+        return Status::failure(ErrorCode::DeviceNotFound,
+                               lastTried->devPath + " is no longer the keyboard that was found (it was unplugged or replaced)");
     return Status::failure(ErrorCode::IoError,
                            "Cannot open " + lastTried->devPath + ": " + errnoText(lastErrno));
 }
@@ -58,10 +80,12 @@ Status openKeyboard(const DiscoveryPaths &paths, int &fd, std::optional<DeviceIn
 } // namespace
 
 HidrawBackend::HidrawBackend(Options options) : m_options(std::move(options)) {
-    m_options.timeoutMs = std::clamp(m_options.timeoutMs, 0, 60000);
+    // 0 or less would make every exchange time out at once: use the default instead.
+    m_options.timeoutMs = m_options.timeoutMs <= 0 ? 500 : std::min(m_options.timeoutMs, 60000);
     if (!m_options.opener) {
-        m_options.opener = [paths = m_options.discovery, info = &m_device](int &fd) {
-            return openKeyboard(paths, fd, info);
+        auto check = m_options.nodeCheck ? m_options.nodeCheck : std::function<bool(int, const HidrawNode &)>(nodeIsTheDiscoveredDevice);
+        m_options.opener = [paths = m_options.discovery, check, info = &m_device](int &fd) {
+            return openKeyboard(paths, check, fd, info);
         };
     }
 }
@@ -90,9 +114,12 @@ void HidrawBackend::close() {
 }
 
 // Throws away unsolicited reports so a stale one is not mistaken for an echo.
+// Bounded: a device that never stops sending would otherwise keep us here forever. Whatever is left over is
+// foreign traffic that readOwnReport skips anyway.
 void HidrawBackend::drainInput() {
+    constexpr int kMaxDrained = 256;
     proto::Report scratch;
-    for (;;) {
+    for (int drained = 0; drained < kMaxDrained; ++drained) {
         pollfd p{m_fd, POLLIN, 0};
         int rc;
         do {
@@ -171,15 +198,33 @@ Status HidrawBackend::exchange(const proto::Report &packet) {
 }
 
 void HidrawBackend::abortTransaction() {
-    if (!writeReport(proto::transactionEnd())) {
+    const proto::Report end = proto::transactionEnd();
+    if (!writeReport(end)) {
         close();
         return;
     }
-    proto::Report echo{};
-    ssize_t got = 0;
-    // Any report on our channel counts as the answer. If none comes, the device state is
-    // unknown and the next operation should start from a fresh open.
-    if (!readOwnReport(echo, got).ok()) close();
+    // Wait for the echo of THIS packet. A late echo of the packet that failed may arrive first; accepting it would
+    // leave the End echo behind, to be mistaken for the answer to the next packet. Bounded: a few reports, each within
+    // the normal timeout. If the End echo never comes, the device state is unknown and the next operation must start
+    // from a fresh open.
+    for (int i = 0; i < 8; ++i) {
+        proto::Report echo{};
+        ssize_t got = 0;
+        if (!readOwnReport(echo, got).ok()) {
+            close();
+            return;
+        }
+        if (got == static_cast<ssize_t>(echo.size()) && echo == end) return;
+    }
+    close();
+}
+
+void HidrawBackend::windDown(const Status &failure, bool inTransaction) {
+    // Inside a transaction the keyboard would otherwise stay half-open, so end it, whether the answer was wrong or
+    // did not come at all.
+    if ((failure.code() == ErrorCode::ProtocolError || failure.code() == ErrorCode::Timeout) && inTransaction && isOpen())
+        abortTransaction();
+    if (failure.code() == ErrorCode::Timeout) close(); // it stopped answering: start fresh
 }
 
 Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
@@ -189,13 +234,11 @@ Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
     for (std::size_t i = 0; i < count; ++i) {
         Status s = exchange(first[i]);
         if (!s.ok()) {
-            // Inside a transaction (start, set, trailer) the keyboard would otherwise stay
-            // half-open, so close it, whether the answer was wrong or did not come at all.
-            const bool inTransaction = i <= 2;
-            if ((s.code() == ErrorCode::ProtocolError || s.code() == ErrorCode::Timeout) &&
-                inTransaction && isOpen())
-                abortTransaction();
-            if (s.code() == ErrorCode::Timeout) close(); // it stopped answering: start fresh
+            // Packets 0..3 (start, set, trailer, end) are the transaction. A per-key frame goes on after it with its
+            // data chunks: a failure there leaves part of the picture written, and nothing known can undo that, so the
+            // connection is dropped and the caller is told; applying again rewrites the whole picture.
+            windDown(s, i <= 3);
+            if (i > 3) close();
             return s;
         }
     }
@@ -227,7 +270,7 @@ Status HidrawBackend::readKeyTable(KeyTable &out) {
     drainInput();
 
     if (Status s = exchange(proto::transactionStart()); !s.ok()) {
-        if (s.code() == ErrorCode::Timeout) close();
+        windDown(s, true);
         return s;
     }
     std::vector<std::uint8_t> info, keymap, indexes;
@@ -238,14 +281,11 @@ Status HidrawBackend::readKeyTable(KeyTable &out) {
         if (!failure.ok()) break;
     }
     if (!failure.ok()) {
-        // Inside the transaction: close it (best effort), then drop the connection if it stopped answering.
-        if ((failure.code() == ErrorCode::ProtocolError || failure.code() == ErrorCode::Timeout) && isOpen())
-            abortTransaction();
-        if (failure.code() == ErrorCode::Timeout) close();
+        windDown(failure, true);
         return failure;
     }
     if (Status s = exchange(proto::transactionEnd()); !s.ok()) {
-        if (s.code() == ErrorCode::Timeout) close();
+        windDown(s, true);
         return s;
     }
     const auto table = parseKeyTable(info, keymap, indexes);

@@ -17,6 +17,10 @@ public:
         int timeoutMs = 500; // per packet, waiting for the echo
         Opener opener;       // empty: discover the keyboard under `discovery`
         DiscoveryPaths discovery; // where the default opener looks (tests point it elsewhere)
+        // The default opener asks the opened fd who it really is and calls this with the node discovery chose. false:
+        // refuse that node (another device may have taken the node name between discovery and open). Empty: ask the
+        // kernel (HIDIOCGRAWINFO) and require the same bus, vendor and product. Tests of fake nodes replace it.
+        std::function<bool(int fd, const HidrawNode &node)> nodeCheck;
     };
 
     HidrawBackend() : HidrawBackend(Options{}) {}
@@ -44,6 +48,8 @@ private:
     // Best effort: tell the keyboard the transaction is over and swallow its echo, so a
     // late echo cannot be mistaken for the answer to the next packet.
     void abortTransaction();
+    // After a failed packet: end an open transaction (known packet only) and drop the connection if it went quiet.
+    void windDown(const Status &failure, bool inTransaction);
     Status sendAll(const proto::Report *first, std::size_t count);
     // One read query and its reply (header-only checksum); the data goes to `data`.
     Status query(const proto::ReadQuery &query, std::vector<std::uint8_t> &data);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@ struct DiscoveryPaths {
 
 // The vendor id (kCherryVendorId) is defined once, in core/Models.h.
 constexpr std::uint16_t kCherryUsagePage = 0xFF1C;
+constexpr std::size_t kMaxDescriptorBytes = 4096; // a HID report descriptor is far smaller; more is not read
 constexpr std::uint8_t kCherryReportId = 0x04;
 
 // Hidraw nodes of Cherry devices that expose the RGB control report
