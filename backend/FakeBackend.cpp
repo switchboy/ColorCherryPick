@@ -4,6 +4,8 @@
 
 namespace ccp {
 
+using fake::Op;
+
 Status FakeBackend::open() {
     if (m_open) return Status::success();
     if (!m_present)
@@ -26,65 +28,93 @@ Status FakeBackend::open() {
 
 void FakeBackend::close() { m_open = false; }
 
-// Shared by both write paths: not-open check plus one-shot failure injection.
-Status FakeBackend::checkWritable() {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (!m_open) return Status::failure(ErrorCode::NotConnected, "fake: not open");
+namespace {
+bool matches(Op rule, Op call) {
+    if (rule == Op::Any) return true;
+    if (rule == Op::Write) return call == Op::ApplyEffect || call == Op::ApplyFrame;
+    return rule == call;
+}
+} // namespace
 
-    if (m_nextApplyFailure) {
-        const ErrorCode code = *m_nextApplyFailure;
-        m_nextApplyFailure.reset();
-        return Status::failure(code, "fake: injected failure");
+std::optional<Status> FakeBackend::scripted(Op op, std::function<void(FakeBackend &)> &then, std::optional<KeyTable> *answer) {
+    // Every group a rule can name is counted, so "the 2nd write" and "the 3rd frame" both mean what they say.
+    ++m_calls[Op::Any];
+    if (op == Op::ApplyEffect || op == Op::ApplyFrame) ++m_calls[Op::Write];
+    ++m_calls[op];
+    for (const fake::Rule &r : m_rules) {
+        if (!matches(r.op, op)) continue;
+        const int n = m_calls[r.op];
+        if (n < r.fromCall || n > r.toCall) continue;
+        if (r.onlyWhileStrict && m_looseEcho) continue;
+        if (r.failWith != ErrorCode::Ok) {
+            then = r.then;
+            return Status::failure(r.failWith, "fake: scripted failure");
+        }
+        if (!r.answers.empty() && answer) {
+            const auto &read = r.answers[std::min<std::size_t>(static_cast<std::size_t>(n) - 1, r.answers.size() - 1)];
+            if (!read) return Status::failure(ErrorCode::ProtocolError, "fake: scripted key table failure");
+            *answer = read;
+            return std::nullopt;
+        }
     }
-    return Status::success();
+    return std::nullopt;
 }
 
 Status FakeBackend::applyEffect(const proto::Effect &effect) {
     if (effect.mode == proto::Mode::Custom)
         return Status::failure(ErrorCode::InvalidArgument, "fake: Custom needs applyFrame");
-    if (Status s = checkWritable(); !s.ok()) return s;
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_failEffects) {
-        return Status::failure(ErrorCode::IoError, "fake: injected effect failure");
+    std::function<void(FakeBackend &)> then;
+    std::optional<Status> failure;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_open) return Status::failure(ErrorCode::NotConnected, "fake: not open");
+        failure = scripted(Op::ApplyEffect, then, nullptr);
+        if (!failure) {
+            m_applied.push_back(effect);
+            return Status::success();
+        }
     }
-    if (m_mismatchUnlessLoose && !m_looseEcho)
-        return Status::failure(ErrorCode::ProtocolError, "fake: the echo differs from what was sent");
-    m_applied.push_back(effect);
-    return Status::success();
+    if (then) then(*this); // outside the lock: the hook may call the setters
+    return *failure;
 }
 
 Status FakeBackend::applyFrame(const proto::Frame &frame, proto::Brightness brightness) {
-    if (Status s = checkWritable(); !s.ok()) return s;
-    std::function<void(FakeBackend &)> hook;
+    std::function<void(FakeBackend &)> then;
+    std::optional<Status> failure;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        if (m_mismatchUnlessLoose && !m_looseEcho)
-            return Status::failure(ErrorCode::ProtocolError, "fake: the echo differs from what was sent");
-        if (m_frameFailures > 0) {
-            --m_frameFailures;
-            hook = m_onFrameFailure;
-        } else {
+        if (!m_open) return Status::failure(ErrorCode::NotConnected, "fake: not open");
+        failure = scripted(Op::ApplyFrame, then, nullptr);
+        if (!failure) {
             m_frames.push_back({frame, brightness});
             return Status::success();
         }
     }
-    if (hook) hook(*this); // outside the lock: the hook may call the setters
-    return Status::failure(ErrorCode::PartialFrame, "fake: injected failure in the data chunks");
+    if (then) then(*this);
+    return *failure;
 }
 
 Status FakeBackend::readKeyTable(KeyTable &out) {
-    if (Status s = checkWritable(); !s.ok()) return s;
-    std::lock_guard<std::mutex> lock(m_mutex);
-    ++m_tableReadCount;
-    if (!m_tableReads.empty()) {
-        const auto &read = m_tableReads[std::min<std::size_t>(static_cast<std::size_t>(m_tableReadCount) - 1, m_tableReads.size() - 1)];
-        if (!read) return Status::failure(ErrorCode::ProtocolError, "fake: injected key table failure");
-        out = *read;
-        return Status::success();
+    std::function<void(FakeBackend &)> then;
+    std::optional<Status> failure;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_open) return Status::failure(ErrorCode::NotConnected, "fake: not open");
+        ++m_tableReadCount;
+        std::optional<KeyTable> answer;
+        failure = scripted(Op::ReadKeyTable, then, &answer);
+        if (!failure) {
+            if (answer) {
+                out = *answer;
+                return Status::success();
+            }
+            if (!m_keyTable) return Status::failure(ErrorCode::Unsupported, "fake: no key table configured");
+            out = *m_keyTable;
+            return Status::success();
+        }
     }
-    if (!m_keyTable) return Status::failure(ErrorCode::Unsupported, "fake: no key table configured");
-    out = *m_keyTable;
-    return Status::success();
+    if (then) then(*this);
+    return *failure;
 }
 
 } // namespace ccp

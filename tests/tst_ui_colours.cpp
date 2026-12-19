@@ -421,7 +421,7 @@ private slots:
         QObject *dialog = child("looseDialog");
         QVERIFY(button && dialog);
         QVERIFY(!button->property("visible").toBool()); // not offered unless something failed that way
-        m_fake.load()->setMismatchUnlessLoose(true);
+        m_fake.load()->script({fake::failWhileStrict()});
         click("applyButton");
         QTRY_VERIFY(button->property("visible").toBool());
         QVERIFY(!m_controller->looseEcho());

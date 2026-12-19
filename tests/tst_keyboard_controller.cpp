@@ -36,7 +36,7 @@ class TstKeyboardController : public QObject {
             fake->setDevicePresent(m_present);
             fake->setDevice({0x046a, static_cast<std::uint16_t>(m_pid.load())});
             if (!m_available.empty()) fake->setAvailableDevices(m_available);
-            if (!m_sequence.empty()) fake->setKeyTableSequence(m_sequence);
+            if (!m_sequence.empty()) fake->script({fake::answerReads(m_sequence)});
             if (m_withTable) fake->setKeyTable(*parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4));
             m_fake = fake.get();
             return fake;
@@ -95,7 +95,7 @@ private slots:
     void ioErrorMarksDisconnected() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::IoError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         c.apply(Qt::blue, 1);
         QTRY_VERIFY(!c.busy());
         QVERIFY(!c.connected());
@@ -187,7 +187,7 @@ private slots:
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         QVERIFY(!c.problem());
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(!c.busy());
         QVERIFY(c.connected()); // the node is still open...
@@ -197,7 +197,7 @@ private slots:
     void anApplyErrorSurvivesBackgroundPolls() {
         KeyboardController c(factory(), 20);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(!c.busy());
         QTest::qWait(250); // a dozen polls, all of them successful
@@ -208,7 +208,7 @@ private slots:
     void theNextSuccessfulApplyClearsTheError() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.problem());
         c.apply(Qt::green, 2);
@@ -239,7 +239,7 @@ private slots:
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         QSignalSpy spy(&c, &KeyboardController::problemChanged);
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.problem());
         QCOMPARE(spy.count(), 1);
@@ -283,7 +283,7 @@ private slots:
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         QVERIFY(!c.canRetry());
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.applyEffect(int(proto::Mode::Ripples), QColor(1, 2, 3), false, 1, 3);
         QTRY_VERIFY(c.canRetry());
         QVERIFY(m_fake.load()->applied().empty());
@@ -300,7 +300,7 @@ private slots:
     void retryAfterALostConnectionReopensTheDevice() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::IoError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canRetry());
         QVERIFY(!c.connected());
@@ -327,7 +327,7 @@ private slots:
     void aNewSuccessfulApplyClearsTheRetry() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canRetry());
         c.apply(Qt::green, 2);
@@ -337,7 +337,7 @@ private slots:
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         QSignalSpy spy(&c, &KeyboardController::canRetryChanged);
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canRetry());
         c.retry();
@@ -391,7 +391,7 @@ private slots:
         editor.paint(int(*previewKeyIndexByHid(0x04)), QColor(0, 255, 0)); // A -> slot 9
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.applyPerKey(&editor);
         QTRY_VERIFY(c.canRetry());
         QVERIFY(m_fake.load()->frames().empty());
@@ -435,7 +435,7 @@ private slots:
         QTRY_VERIFY(c.connected());
         QSignalSpy effects(&c, &KeyboardController::effectApplied);
         QSignalSpy frames(&c, &KeyboardController::frameApplied);
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canRetry());
         c.reconnect();
@@ -635,20 +635,20 @@ private slots:
     void anUnexpectedAnswerOffersLooseCheckingButOtherFailuresDoNot() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.problem());
         QVERIFY(c.canTryLoose());
         QVERIFY(!c.looseEcho()); // never on by itself
         QTRY_VERIFY(!c.busy());
-        m_fake.load()->failNextApply(ErrorCode::IoError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(!c.canTryLoose()); // a broken connection is not an echo problem
     }
     void enablingLooseCheckingRetriesWhatFailedAndSaysItIsOn() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->setMismatchUnlessLoose(true); // a keyboard whose echo is not byte for byte what was sent
+        m_fake.load()->script({fake::failWhileStrict()}); // a keyboard whose echo is not byte for byte what was sent
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canTryLoose());
         QVERIFY(m_fake.load()->applied().empty());
@@ -663,7 +663,7 @@ private slots:
     void switchingBackToStrictAppliesAgain() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->setMismatchUnlessLoose(true);
+        m_fake.load()->script({fake::failWhileStrict()});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canTryLoose());
         c.enableLooseEcho();
@@ -678,7 +678,7 @@ private slots:
     void looseCheckingBelongsToTheModelItWasAllowedFor() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->setMismatchUnlessLoose(true);
+        m_fake.load()->script({fake::failWhileStrict()});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canTryLoose());
         c.enableLooseEcho();
@@ -732,7 +732,7 @@ private slots:
         c.selectDevice("port-b");
         QTRY_COMPARE(c.deviceName(), QString("MX BOARD 8.0 TKL RGB"));
         m_fake.load()->setAvailableDevices({{0x046a, 0x00C4, "port-a"}}); // b is unplugged, a is still there
-        m_fake.load()->failNextApply(ErrorCode::IoError); // the open connection to b breaks
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)}); // the open connection to b breaks
         c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2);
         QTRY_VERIFY(!c.busy());
         c.applyEffect(int(proto::Mode::Wave), Qt::blue, false, 2, 2); // retried: must not land on keyboard a
@@ -835,7 +835,7 @@ private slots:
     void aHalfWrittenPictureIsRetriedAndThenSucceeds() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->failNextFrames(1);
+        m_fake.load()->script({fake::failNext(fake::Op::ApplyFrame, 1, ErrorCode::PartialFrame)});
         c.applyPerKey(&redEditor());
         QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
         QTRY_VERIFY(!c.busy());
@@ -846,7 +846,7 @@ private slots:
     void threeRetriesAreAllowed() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->failNextFrames(3); // the first try and two retries fail, the third retry works
+        m_fake.load()->script({fake::failNext(fake::Op::ApplyFrame, 3, ErrorCode::PartialFrame)}); // the first try and two retries fail, the third retry works
         c.applyPerKey(&redEditor());
         QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
         QTRY_VERIFY(!c.busy());
@@ -856,7 +856,7 @@ private slots:
     void whenTheRetriesFailTheLightsAreSwitchedOffAndTheUserIsTold() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->failNextFrames(4); // the first try and all three retries
+        m_fake.load()->script({fake::failNext(fake::Op::ApplyFrame, 4, ErrorCode::PartialFrame)}); // the first try and all three retries
         c.applyPerKey(&redEditor());
         QTRY_VERIFY(c.problem());
         QTRY_VERIFY(!c.busy());
@@ -872,8 +872,8 @@ private slots:
     void ifTheLightsCannotBeSwitchedOffEitherTheUserIsToldThat() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->failNextFrames(4);
-        m_fake.load()->failEffects(true);
+        m_fake.load()->script({fake::failNext(fake::Op::ApplyFrame, 4, ErrorCode::PartialFrame),
+                               fake::failAlways(fake::Op::ApplyEffect, ErrorCode::IoError)});
         c.applyPerKey(&redEditor());
         QTRY_VERIFY(c.problem());
         QTRY_VERIFY(!c.busy());
@@ -883,7 +883,7 @@ private slots:
     void aKeyboardThatDisappearsMidwayIsNotRetriedAndNothingIsWritten() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->failNextFrames(1, [](FakeBackend &b) { b.setDevicePresent(false); }); // unplugged right after
+        m_fake.load()->script({fake::failNext(fake::Op::ApplyFrame, 1, ErrorCode::PartialFrame, [](FakeBackend &b) { b.setDevicePresent(false); })}); // unplugged right after
         c.applyPerKey(&redEditor());
         QTRY_VERIFY(c.problem());
         QTRY_VERIFY(!c.busy());
@@ -894,7 +894,7 @@ private slots:
     void aRetryOnAnotherModelIsRefusedAndNothingMoreIsWrittenToIt() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
-        m_fake.load()->failNextFrames(1, [](FakeBackend &b) { b.setDevice({0x046a, 0x00B8}); }); // swapped meanwhile
+        m_fake.load()->script({fake::failNext(fake::Op::ApplyFrame, 1, ErrorCode::PartialFrame, [](FakeBackend &b) { b.setDevice({0x046a, 0x00B8}); })}); // swapped meanwhile
         c.applyPerKey(&redEditor());
         QTRY_VERIFY(c.problem());
         QTRY_VERIFY(!c.busy());
@@ -906,7 +906,7 @@ private slots:
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(m_fake.load());
         QSignalSpy asked(&c, &KeyboardController::confirmationNeeded);
-        m_fake.load()->failNextFrames(1, [](FakeBackend &b) { b.setDevice({0x046a, 0x00B7}); });
+        m_fake.load()->script({fake::failNext(fake::Op::ApplyFrame, 1, ErrorCode::PartialFrame, [](FakeBackend &b) { b.setDevice({0x046a, 0x00B7}); })});
         c.applyPerKey(&redEditor());
         QTRY_COMPARE(asked.count(), 1);
         QTRY_VERIFY(!c.busy());
@@ -956,7 +956,7 @@ private slots:
     void aFailedWriteIsNotRetriedOntoADifferentModel() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::IoError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         c.applyPerKey(&redEditor());
         QTRY_VERIFY(c.canRetry());
         m_fake.load()->setDevice({0x046a, 0x00B7});
@@ -966,7 +966,7 @@ private slots:
     void aRefusedWriteLeavesNothingToRetry() {
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
-        m_fake.load()->failNextApply(ErrorCode::IoError);
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         c.apply(Qt::red, 2);
         QTRY_VERIFY(c.canRetry());
         m_fake.load()->setDevice({0x046a, 0x00B8}); // now a board that is refused

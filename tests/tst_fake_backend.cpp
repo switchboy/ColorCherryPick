@@ -67,7 +67,7 @@ private slots:
     void frameFailureInjectionAlsoWorks() {
         FakeBackend b;
         QVERIFY(b.open().ok());
-        b.failNextApply(ErrorCode::IoError);
+        b.script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::IoError);
         QVERIFY(b.isOpen()); // a backend never closes itself: the caller does
         b.close();
@@ -87,7 +87,7 @@ private slots:
         FakeBackend b;
         b.setKeyTable(*parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4));
         QVERIFY(b.open().ok());
-        b.failNextApply(ErrorCode::IoError);
+        b.script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         KeyTable out;
         QCOMPARE(b.readKeyTable(out).code(), ErrorCode::IoError);
         QVERIFY(b.isOpen());
@@ -121,13 +121,117 @@ private slots:
     }
     void aFakeThatMismatchesUnlessLooseFailsLikeAStrictCheckWouldAndLooseLetsItThrough() {
         FakeBackend b;
-        b.setMismatchUnlessLoose(true);
+        b.script({fake::failWhileStrict()});
         QVERIFY(b.open().ok());
         QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
         QVERIFY(b.isOpen()); // a backend never closes itself
         b.setLooseEcho(true);
         QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());
         QCOMPARE(b.applied().size(), std::size_t(1));
+    }
+    // ---- the script: which call of which operation does what ---------------------------------------------
+    void theNextNCallsOfAnOperationFailAndThenItWorksAgain() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.script({fake::failNext(fake::Op::ApplyFrame, 2, ErrorCode::PartialFrame)});
+        QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::PartialFrame);
+        QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::PartialFrame);
+        QVERIFY(b.applyFrame(proto::Frame{}, proto::Brightness::Low).ok());
+        QCOMPARE(b.frames().size(), std::size_t(1)); // failed calls record nothing
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok()); // another operation was never involved
+    }
+    void onlyTheNthCallFails() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.script({fake::failNth(fake::Op::ApplyEffect, 2, ErrorCode::IoError)});
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());
+    }
+    void everyCallFailsWhenTheRuleSaysAlways() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.script({fake::failAlways(fake::Op::ApplyEffect, ErrorCode::IoError)});
+        for (int i = 0; i < 3; ++i) QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(b.applyFrame(proto::Frame{}, proto::Brightness::Low).ok()); // frames are not named by the rule
+    }
+    void anyCountsEffectsFramesAndTableReadsTogether() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.setKeyTable(KeyTable{});
+        b.script({fake::failNth(fake::Op::Any, 3, ErrorCode::Timeout)});
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());                  // 1
+        QVERIFY(b.applyFrame(proto::Frame{}, proto::Brightness::Low).ok());                // 2
+        KeyTable t;
+        QCOMPARE(b.readKeyTable(t).code(), ErrorCode::Timeout);                            // 3
+        QVERIFY(b.readKeyTable(t).ok());                                                   // 4
+    }
+    void writeCountsEffectsAndFramesButNotReads() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.setKeyTable(KeyTable{});
+        b.script({fake::failNth(fake::Op::Write, 2, ErrorCode::IoError)});
+        KeyTable t;
+        QVERIFY(b.readKeyTable(t).ok());                                                   // not a write
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());                  // write 1
+        QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::IoError); // write 2
+    }
+    void theFirstMatchingRuleWinsAndASecondScriptStartsFromScratch() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.script({fake::failNext(fake::Op::ApplyEffect, 1, ErrorCode::Timeout), fake::failAlways(fake::Op::ApplyEffect, ErrorCode::IoError)});
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        b.script({fake::failNext(fake::Op::ApplyEffect, 1, ErrorCode::ProtocolError)}); // counters restart
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());
+    }
+    void theThenHookRunsOncePerFailureAfterwards() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        int hooks = 0;
+        b.script({fake::failNext(fake::Op::ApplyFrame, 2, ErrorCode::PartialFrame, [&](FakeBackend &f) {
+                      ++hooks;
+                      f.setDevice({0x046a, 0x00B7}); // a hook may change the fake: it runs outside the lock
+                  })});
+        (void)b.applyFrame(proto::Frame{}, proto::Brightness::Low);
+        QCOMPARE(hooks, 1);
+        QCOMPARE(b.availableDevices().at(0).productId, std::uint16_t(0x00B7));
+        (void)b.applyFrame(proto::Frame{}, proto::Brightness::Low);
+        (void)b.applyFrame(proto::Frame{}, proto::Brightness::Low); // succeeds: no hook
+        QCOMPARE(hooks, 2);
+    }
+    void keyTableReadsAnswerInTurnAndTheLastOneRepeats() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        KeyTable one, two;
+        one.info[0] = 1;
+        two.info[0] = 2;
+        b.script({fake::answerReads({one, std::nullopt, two})});
+        KeyTable t;
+        QVERIFY(b.readKeyTable(t).ok());
+        QCOMPARE(t.info[0], std::uint8_t(1));
+        QCOMPARE(b.readKeyTable(t).code(), ErrorCode::ProtocolError); // nullopt: that read fails
+        QVERIFY(b.readKeyTable(t).ok());
+        QCOMPARE(t.info[0], std::uint8_t(2));
+        QVERIFY(b.readKeyTable(t).ok());
+        QCOMPARE(t.info[0], std::uint8_t(2)); // the last answer repeats
+        QCOMPARE(b.keyTableReads(), 4);
+    }
+    void aStrictKeyboardFailsWritesUntilLooseEchoIsOn() {
+        FakeBackend b;
+        QVERIFY(b.open().ok());
+        b.script({fake::failWhileStrict()});
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        b.setLooseEcho(true);
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());
+        QVERIFY(b.applyFrame(proto::Frame{}, proto::Brightness::Low).ok());
+    }
+    void callsOnAClosedFakeAreNotConnectedWhateverTheScriptSays() {
+        FakeBackend b;
+        b.script({fake::failAlways(fake::Op::Any, ErrorCode::IoError)});
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::NotConnected);
     }
     void missingDeviceFailsOpen() {
         FakeBackend b;
@@ -139,7 +243,7 @@ private slots:
     void ioErrorClosesBackend() {
         FakeBackend b;
         QVERIFY(b.open().ok());
-        b.failNextApply(ErrorCode::IoError);
+        b.script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
         QCOMPARE(applyStatic(b, {0, 0, 0}, proto::Brightness::Low).code(), ErrorCode::IoError);
         QVERIFY(b.isOpen());
         b.close();
@@ -152,7 +256,7 @@ private slots:
     void protocolErrorKeepsBackendOpen() {
         FakeBackend b;
         QVERIFY(b.open().ok());
-        b.failNextApply(ErrorCode::ProtocolError);
+        b.script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
         QCOMPARE(applyStatic(b, {0, 0, 0}, proto::Brightness::Low).code(),
                  ErrorCode::ProtocolError);
         QVERIFY(b.isOpen());
