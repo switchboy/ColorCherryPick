@@ -15,6 +15,9 @@ int main(int argc, char **argv) {
     if (argc == 3 && std::strcmp(argv[1], "--models-dir") == 0) {
         const ccp::ModelFilesReport r = ccp::loadModelFiles(QString::fromLocal8Bit(argv[2]));
         for (const QString &p : r.problems) std::cerr << "model files: " << p.toStdString() << "\n";
+        // Say what the folder adds to the rule: a rule built from a downloaded or shared folder grants access too.
+        for (const ccp::ModelInfo &m : ccp::knownModels())
+            if (m.custom && ccp::isSupported(m)) std::cerr << "custom model added to the rule: " << std::hex << m.pid << " " << m.name << "\n";
     } else if (argc != 1) {
         std::cerr << "usage: ccp-gen-udev-rule [--models-dir DIR]\n";
         return 2;

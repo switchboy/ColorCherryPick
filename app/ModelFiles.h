@@ -7,7 +7,7 @@ namespace ccp {
 
 // Reads the user's model files (data only, see docs/ADDING-A-MODEL.md) and hands the valid entries to core/Models.
 //
-//   { "version": 1, "models": [ { "pid": "0x00b7", "name": "My board", "layout": "tkl" } ] }
+//   { "version": 1, "models": [ { "pid": "0x00b7", "name": "My board" } ] }
 //
 // `pid` is a number or a hex string ("00b7", "0x00b7"). Unknown fields are ignored. A file that is too big, not
 // JSON, of another version or malformed is skipped as a whole, an invalid entry is skipped alone; neither stops the

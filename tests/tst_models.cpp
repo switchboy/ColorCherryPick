@@ -29,18 +29,15 @@ private slots:
             if (m.status == ModelStatus::Verified) verified.insert(m.pid);
         QCOMPARE(verified, (std::set<int>{0x0079, 0x00C4, 0x00C5, 0x00DD, 0x00DE, 0x00DF}));
     }
-    void ourKeyboardIsVerifiedAndFullSize() {
+    void ourKeyboardIsVerified() {
         const ModelInfo *m = findModel(0x00C4);
         QVERIFY(m);
         QCOMPARE(std::string(m->name), std::string("MX BOARD 2.0S FL RGB"));
         QCOMPARE(m->status, ModelStatus::Verified);
-        QCOMPARE(m->layout, LayoutHint::Full);
     }
     void untestedRgbBoardsAreProbable() {
         for (int pid : {0x0083, 0x00AC, 0x00B7, 0x00BB, 0x00C7, 0x00D3, 0x01A6})
             QCOMPARE(findModel(pid)->status, ModelStatus::Probable);
-        QCOMPARE(findModel(0x00B7)->layout, LayoutHint::Tkl);
-        QCOMPARE(findModel(0x00BB)->layout, LayoutHint::Full);
     }
     void theLegacyStreamingBoardIsNotImplementedYetButWelcomeToBeAdded() {
         const ModelInfo *m = findModel(0x00B8);
@@ -200,14 +197,13 @@ class TstCustomModels : public QObject {
 private slots:
     void cleanup() { clearCustomModels(); }
     void anUnlistedPidCanBeAddedAsAnUnverifiedStandardProtocolModel() {
-        const auto rejected = setCustomModels({{0x1234, "My Cherry TKL", "tkl"}});
+        const auto rejected = setCustomModels({{0x1234, "My Cherry TKL"}});
         QVERIFY(rejected.empty());
         const ModelInfo *m = findModel(0x1234);
         QVERIFY(m);
         QCOMPARE(std::string(m->name), std::string("My Cherry TKL"));
         QCOMPARE(m->status, ModelStatus::Probable); // a file can never claim "verified" for a new board
         QCOMPARE(m->protocol, Protocol::Standard);
-        QCOMPARE(m->layout, LayoutHint::Tkl);
         QVERIFY(m->custom);
         QVERIFY(isSupported(*m));
         QVERIFY(!writeBlockReason(0x1234).has_value());
@@ -215,48 +211,85 @@ private slots:
     }
     void aCustomModelGetsUdevAccess() {
         QVERIFY(generateUdevRule().find("1234") == std::string::npos);
-        setCustomModels({{0x1234, "X", "full"}});
+        setCustomModels({{0x1234, "X"}});
         QVERIFY(generateUdevRule().find("1234") != std::string::npos);
         clearCustomModels();
         QVERIFY(generateUdevRule().find("1234") == std::string::npos);
         QCOMPARE(knownModels().size(), std::size_t(24));
     }
     void aBuiltInRowCanBeRenamedButKeepsItsStatus() {
-        QVERIFY(setCustomModels({{0x00C4, "My board", "full"}}).empty());
+        QVERIFY(setCustomModels({{0x00C4, "My board"}}).empty());
         QCOMPARE(std::string(findModel(0x00C4)->name), std::string("My board"));
         QCOMPARE(findModel(0x00C4)->status, ModelStatus::Verified);
     }
     void aBoardWithoutRgbCanBeDeclaredToHaveItButOnlyAsUnverified() {
-        QVERIFY(setCustomModels({{0x0077, "Actually RGB", "full"}}).empty()); // an NBL row in the built-in table
+        QVERIFY(setCustomModels({{0x0077, "Actually RGB"}}).empty()); // an NBL row in the built-in table
         QCOMPARE(findModel(0x0077)->status, ModelStatus::Probable);
     }
     void theLegacyStreamingBoardCannotBeHijacked() {
-        const auto rejected = setCustomModels({{0x00B8, "Pretend", "full"}});
+        const auto rejected = setCustomModels({{0x00B8, "Pretend"}});
         QCOMPARE(rejected.size(), std::size_t(1));
         QCOMPARE(findModel(0x00B8)->status, ModelStatus::NotImplemented);
     }
     void serviceModePidsAndBadPidsAreRejected() {
         for (int pid : {0x00E0, 0x0000, 0xFFFF, -1, 0x10000})
-            QCOMPARE(setCustomModels({{pid, "X", "full"}}).size(), std::size_t(1));
+            QCOMPARE(setCustomModels({{pid, "X"}}).size(), std::size_t(1));
         QCOMPARE(knownModels().size(), std::size_t(24));
     }
-    void badNamesAndLayoutsAreRejected() {
-        QCOMPARE(setCustomModels({{0x1234, "", "full"}}).size(), std::size_t(1));
-        QCOMPARE(setCustomModels({{0x1234, std::string(65, 'a'), "full"}}).size(), std::size_t(1));
-        QCOMPARE(setCustomModels({{0x1234, "bad\nname", "full"}}).size(), std::size_t(1));
-        QCOMPARE(setCustomModels({{0x1234, "ok", "ansi-ish"}}).size(), std::size_t(1));
+    void badNamesAreRejected() {
+        QCOMPARE(setCustomModels({{0x1234, ""}}).size(), std::size_t(1));
+        QCOMPARE(setCustomModels({{0x1234, std::string(65, 'a')}}).size(), std::size_t(1));
+        QCOMPARE(setCustomModels({{0x1234, "bad\nname"}}).size(), std::size_t(1));
         QVERIFY(findModel(0x1234) == nullptr);
     }
     void aDuplicateInTheListIsRejectedAndTheFirstWins() {
-        const auto rejected = setCustomModels({{0x1234, "first", "full"}, {0x1234, "second", "tkl"}});
+        const auto rejected = setCustomModels({{0x1234, "first"}, {0x1234, "second"}});
         QCOMPARE(rejected.size(), std::size_t(1));
         QCOMPARE(std::string(findModel(0x1234)->name), std::string("first"));
     }
+    void theMouseCannotBeTurnedIntoAKeyboardByAFile() {
+        const auto rejected = setCustomModels({{0x01A4, "RGB mouse"}});
+        QCOMPARE(rejected.size(), std::size_t(1));
+        QVERIFY(rejected[0].find("keyboard") != std::string::npos);
+        QCOMPARE(findModel(0x01A4)->status, ModelStatus::Unsupported);
+        QVERIFY(writeBlockReason(0x01A4).has_value());
+        QVERIFY(generateUdevRule().find("01a4") == std::string::npos);
+    }
+    void aModelWhoseProtocolIsNotImplementedIsNeverWritable() {
+        // Whatever its status says, a model that speaks an unimplemented protocol is refused: isSupported decides.
+        QVERIFY(writeBlockReason(0x00B8).has_value());
+        const auto reason = writeBlockReason(0x00B8);
+        QVERIFY(reason->find("not implemented") != std::string::npos);
+    }
+    void aRenamedBuiltInRowKeepsItsTierAndSaysItIsCustom() {
+        QVERIFY(setCustomModels({{0x00C4, "My board"}}).empty());
+        QCOMPARE(findModel(0x00C4)->status, ModelStatus::Verified);
+        QVERIFY(findModel(0x00C4)->custom);
+        QVERIFY(describeDevice(0x00C4).name.find("custom model file") != std::string::npos);
+    }
     void settingModelsAgainReplacesTheEarlierOnes() {
-        setCustomModels({{0x1234, "a", "full"}});
-        setCustomModels({{0x4321, "b", "full"}});
+        setCustomModels({{0x1234, "a"}});
+        setCustomModels({{0x4321, "b"}});
         QVERIFY(findModel(0x1234) == nullptr);
         QVERIFY(findModel(0x4321));
+    }
+};
+
+// Last in this binary: freezing cannot be undone.
+class TstFrozenModels : public QObject {
+    Q_OBJECT
+private slots:
+    void afterStartupTheTableCannotBeChanged() {
+        QVERIFY(setCustomModels({{0x1234, "before"}}).empty());
+        freezeModels();
+        QVERIFY(modelsFrozen());
+        const auto rejected = setCustomModels({{0x4321, "after"}});
+        QCOMPARE(rejected.size(), std::size_t(1));
+        QVERIFY(rejected[0].find("frozen") != std::string::npos);
+        QVERIFY(findModel(0x4321) == nullptr);
+        QVERIFY(findModel(0x1234)); // what was loaded before stays
+        clearCustomModels();        // no effect either
+        QVERIFY(findModel(0x1234));
     }
 };
 
@@ -268,6 +301,10 @@ int main(int argc, char **argv) {
     }
     {
         TstCustomModels t;
+        status |= QTest::qExec(&t, argc, argv);
+    }
+    {
+        TstFrozenModels t;
         status |= QTest::qExec(&t, argc, argv);
     }
     return status;

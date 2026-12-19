@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
+#include <cmath>
+
 namespace ccp {
 
 std::set<int> loadConfirmedModels(const QString &file) {
@@ -19,7 +21,8 @@ std::set<int> loadConfirmedModels(const QString &file) {
     for (const QJsonValue &v : doc.object().value("pids").toArray()) {
         if (!v.isDouble()) continue;
         const double d = v.toDouble();
-        if (d == static_cast<int>(d) && d >= 1 && d <= 0xFFFE) pids.insert(static_cast<int>(d));
+        // Range first: converting a double that does not fit an int is undefined behaviour.
+        if (d >= 1 && d <= 0xFFFE && d == std::floor(d)) pids.insert(static_cast<int>(d));
     }
     return pids;
 }

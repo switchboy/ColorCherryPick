@@ -21,6 +21,7 @@
 #include "app/PreviewAnimator.h"
 #include "backend/FakeBackend.h"
 #include "backend/HidrawBackend.h"
+#include "core/Models.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -52,6 +53,7 @@ int main(int argc, char *argv[]) {
             ccp::loadModelFiles(parser.isSet(modelsOpt) ? parser.value(modelsOpt) : ccp::defaultModelFilesDir());
         for (const QString &problem : models.problems) qWarning().noquote() << "model files:" << problem;
     }
+    ccp::freezeModels(); // the keyboard thread reads the table without a lock from here on
 
     // Everything the QML scene binds to is created BEFORE the engine, so it is destroyed
     // AFTER it: the scene must never outlive the objects it reads.

@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 
+#include <cmath>
+
 #include "core/Models.h"
 
 namespace ccp {
@@ -18,7 +20,8 @@ namespace {
 int parsePid(const QJsonValue &v) {
     if (v.isDouble()) {
         const double d = v.toDouble();
-        return (d == static_cast<int>(d) && d >= 0 && d <= 0xFFFF) ? static_cast<int>(d) : -1;
+        // Range first: converting a double that does not fit an int is undefined behaviour (1e300 in a file).
+        return (d >= 0 && d <= 0xFFFF && d == std::floor(d)) ? static_cast<int>(d) : -1;
     }
     if (v.isString()) {
         QString t = v.toString().trimmed();
@@ -42,12 +45,17 @@ ModelFilesReport loadModelFiles(const QString &dir) {
 
     const QDir d(dir);
     const QStringList names = d.exists() ? d.entryList({"*.json"}, QDir::Files, QDir::Name) : QStringList();
+    int looked = 0;
     for (const QString &name : names) {
-        if (report.files >= kMaxModelFiles) {
+        if (looked++ >= kMaxModelFiles) {
             report.problems << QString("%1: skipped, more than %2 model files").arg(name).arg(kMaxModelFiles);
             continue;
         }
         const QFileInfo info(d.filePath(name));
+        if (!info.isFile()) { // a FIFO or device named *.json would block the loader if it were opened
+            report.problems << QString("%1: skipped, not a regular file").arg(name);
+            continue;
+        }
         if (info.size() > kMaxModelFileBytes) {
             report.problems << QString("%1: skipped, larger than %2 bytes").arg(name).arg(kMaxModelFileBytes);
             continue;
@@ -81,9 +89,8 @@ ModelFilesReport loadModelFiles(const QString &dir) {
         }
         for (int i = 0; i < list.size(); ++i) {
             const QJsonObject m = list.at(i).toObject();
-            const QJsonValue layout = m.value("layout");
-            if (!m.value("name").isString() || (!layout.isUndefined() && !layout.isString())) {
-                report.problems << QString("%1: entry %2 skipped, \"name\" and \"layout\" must be text").arg(name).arg(i + 1);
+            if (!m.value("name").isString()) {
+                report.problems << QString("%1: entry %2 skipped, \"name\" must be text").arg(name).arg(i + 1);
                 continue;
             }
             const int pid = parsePid(m.value("pid"));
@@ -91,7 +98,7 @@ ModelFilesReport loadModelFiles(const QString &dir) {
                 report.problems << QString("%1: entry %2 skipped, \"pid\" must be a number or a hex string").arg(name).arg(i + 1);
                 continue;
             }
-            specs.push_back({pid, m.value("name").toString().toStdString(), layout.toString().toStdString()});
+            specs.push_back({pid, m.value("name").toString().toStdString()});
         }
     }
 

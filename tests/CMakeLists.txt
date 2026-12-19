@@ -83,12 +83,13 @@ if(TARGET ccp_appcore)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 
-# Guards the udev rule's scope (code review): one model, one interface, hidraw only, no raw USB.
+# Guards the udev rule's scope (code review): the models of the table, one interface, hidraw only, no raw USB.
 set(CCP_UDEV_RULE ${PROJECT_SOURCE_DIR}/packaging/udev/70-cherry-rgb.rules)
 add_test(NAME udev_rule_scope COMMAND sh -c "\
   rule=\"${CCP_UDEV_RULE}\"; \
   ! grep -v '^ *#' \"$rule\" | grep -q 'SUBSYSTEM==\"usb\"' || { echo 'rule grants raw USB access'; exit 1; }; \
-  grep -v '^ *#' \"$rule\" | grep -q 'ENV{ID_MODEL_ID}==\"[0-9a-f|]*00c4' || { echo 'rule must list the 00c4 and only models from the table'; exit 1; }; \
+  grep -v '^ *#' \"$rule\" | grep -Eq 'ENV\\{ID_MODEL_ID\\}==\"([0-9a-f]{4}[|])*00c4([|][0-9a-f]{4})*\"' || { echo 'rule must list the 00c4 and only 4 digit product ids'; exit 1; }; \
+  ! grep -v '^ *#' \"$rule\" | grep -Eq '00b8|00e0|00e1|00e2|01a4' || { echo 'rule lists a legacy, service-mode or mouse id'; exit 1; }; \
   grep -v '^ *#' \"$rule\" | grep -q 'ENV{ID_USB_INTERFACE_NUM}==\"01\"' || { echo 'rule is not limited to interface 1'; exit 1; }; \
   ! grep -v '^ *#' \"$rule\" | grep -q 'ATTRS{' || { echo 'ATTRS keys must match one parent, use ENV{ID_*} instead'; exit 1; }")
 find_program(CCP_UDEVADM udevadm)

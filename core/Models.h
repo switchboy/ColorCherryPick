@@ -27,18 +27,15 @@ enum class Protocol {
 };
 constexpr bool isImplemented(Protocol p) { return p == Protocol::Standard; }
 
-enum class LayoutHint { Unknown, Full, Tkl };
-
 struct ModelInfo {
     std::uint16_t pid;
     std::uint16_t servicePid; // the PID the board shows in service/bootloader mode, or 0 (never written to)
     const char *name;
     ModelStatus status;
     Protocol protocol;
-    LayoutHint layout;
-    std::uint8_t interfaceNumber; // hidraw interface carrying the control channel (verified for the 00c4; assumed 1)
     const char *note;             // why a model is unsupported, or what is unverified; "" otherwise
     bool custom = false;          // comes from (or was changed by) a model file of the user
+    bool keyboard = true;         // false: not a keyboard (a mouse); a model file can never turn it into one
 };
 
 constexpr std::uint16_t kCherryVendorId = 0x046a;
@@ -73,14 +70,19 @@ DeviceDescription describeDevice(std::uint16_t pid); // "verified", "not verifie
 // A model file can only describe a board that speaks the standard protocol: PID, name and a layout hint. It can never
 // carry a packet, mark a model verified, make a service-mode PID writable or touch the legacy streaming board.
 struct CustomModelSpec {
-    int pid;            // validated here: 1..0xFFFE
-    std::string name;   // 1..64 characters, no control characters
-    std::string layout; // "full", "tkl" or "" / "unknown"
+    int pid;          // validated here: 1..0xFFFE
+    std::string name; // 1..64 characters, no control characters
 };
 // Replaces the previously set custom models. Returns one message per rejected entry; the others are accepted.
-// Not thread safe: call it before the keyboard thread starts (the app does, at startup).
+//
+// The table is plain global data that the keyboard thread reads without a lock, and findModel()/knownModels() hand
+// out pointers into it that a later change invalidates. So it may only change BEFORE the keyboard thread starts, and
+// the app seals it with freezeModels() right after loading: from then on setCustomModels() refuses (one message) and
+// clearCustomModels() does nothing, which turns the "call it early" convention into a rule the code enforces.
 std::vector<std::string> setCustomModels(const std::vector<CustomModelSpec> &specs);
 void clearCustomModels();
+void freezeModels();
+bool modelsFrozen();
 
 // The udev rule that gives the logged-in user access to the control interface of every supported model, and
 // nothing else. packaging/udev/70-cherry-rgb.rules is exactly this text (`make udev-rule` regenerates it).

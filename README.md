@@ -58,10 +58,13 @@ and only ever looks at reports on its own channel (report id 0x04). Reports of o
 arrive on that node (media keys and similar) are skipped without being inspected, stored or logged,
 and error messages never contain their contents.
 
-The udev rule gives your session access to that one interface of one model (046a:00c4). It does not
-open the interface that carries your keystrokes (interface 0) and it grants no raw USB access.
-Interface 1 itself also carries a few keyboard-related reports, so any program of your session
-could read them once the rule is installed. Add further models to the rule only after verifying them.
+The udev rule (`packaging/udev/70-cherry-rgb.rules`, generated from the model table by `make udev-rule`) gives
+your session access to interface 1 of the supported models only: the one this app has been verified on (046a:00c4)
+and the other RGB boards of the table that are still "not verified" (13 product ids in all). It does not
+open the interface that carries your keystrokes (interface 0), it grants no raw USB access, and it excludes boards
+without RGB, the legacy streaming board, mice and boards in service mode. Interface 1 itself also carries a few
+keyboard-related reports, so any program of your session could read them once the rule is installed. If you
+only own the 00c4, you can trim the product-id list in the installed rule to `00c4`.
 
 ## Licence
 MIT
