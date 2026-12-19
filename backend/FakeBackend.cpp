@@ -1,5 +1,7 @@
 #include "backend/FakeBackend.h"
 
+#include <algorithm>
+
 namespace ccp {
 
 Status FakeBackend::open() {
@@ -60,6 +62,13 @@ Status FakeBackend::applyFrame(const proto::Frame &frame, proto::Brightness brig
 Status FakeBackend::readKeyTable(KeyTable &out) {
     if (Status s = checkWritable(); !s.ok()) return s;
     std::lock_guard<std::mutex> lock(m_mutex);
+    ++m_tableReadCount;
+    if (!m_tableReads.empty()) {
+        const auto &read = m_tableReads[std::min<std::size_t>(static_cast<std::size_t>(m_tableReadCount) - 1, m_tableReads.size() - 1)];
+        if (!read) return Status::failure(ErrorCode::ProtocolError, "fake: injected key table failure");
+        out = *read;
+        return Status::success();
+    }
     if (!m_keyTable) return Status::failure(ErrorCode::Unsupported, "fake: no key table configured");
     out = *m_keyTable;
     return Status::success();

@@ -33,6 +33,13 @@ public:
     // Test controls. The test thread calls them while the controller's worker thread uses the fake, so all shared
     // state sits behind one mutex and the recorders are returned by value.
     void setKeyTable(const KeyTable &table) { std::lock_guard<std::mutex> l(m_mutex); m_keyTable = table; }
+    // Successive reads of the key table answer with these, one each (the last one repeats); nullopt means that read fails.
+    void setKeyTableSequence(std::vector<std::optional<KeyTable>> reads) {
+        std::lock_guard<std::mutex> l(m_mutex);
+        m_tableReads = std::move(reads);
+        m_tableReadCount = 0;
+    }
+    int keyTableReads() const { std::lock_guard<std::mutex> l(m_mutex); return m_tableReadCount; }
     void setDevice(DeviceInfo device) { std::lock_guard<std::mutex> l(m_mutex); m_device = device; } // default 046a:00c4
     void setDeviceKnown(bool known) { std::lock_guard<std::mutex> l(m_mutex); m_deviceKnown = known; } // false: device() has no answer
     // The next n applyFrame calls fail half way (ErrorCode::PartialFrame, the fake closes itself, nothing is recorded).
@@ -59,6 +66,8 @@ private:
     Status checkWritable();
     DeviceInfo m_device{0x046a, 0x00c4};
     std::optional<KeyTable> m_keyTable;
+    std::vector<std::optional<KeyTable>> m_tableReads;
+    int m_tableReadCount = 0;
     std::vector<proto::Effect> m_applied;
     std::vector<AppliedFrame> m_frames;
 };

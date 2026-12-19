@@ -97,6 +97,16 @@ private slots:
         QVERIFY(!parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(379), std::vector<std::uint8_t>(126)));
         QVERIFY(!parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(378), std::vector<std::uint8_t>(127)));
     }
+    void twoReadsOfTheSameTableAreEqualAndOneChangedByteIsNot() {
+        const KeyTable a = realTable();
+        KeyTable b = realTable();
+        QVERIFY(a == b);
+        b.entries[14].code ^= 0x01;
+        QVERIFY(!(a == b));
+        KeyTable c = realTable();
+        c.info[3] ^= 0x01;
+        QVERIFY(!(a == c));
+    }
     // ---- parsing the real table -----------------------------------------------------------------------
     void parsesTheRealCapture() {
         const KeyTable t = realTable();

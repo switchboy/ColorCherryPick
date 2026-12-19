@@ -27,12 +27,14 @@ class TstKeyboardController : public QObject {
     PerKeyEditor m_editor;
     std::atomic<int> m_pid{0x00C4}; // the product id the fake keyboard reports
     std::atomic<bool> m_withTable{false}; // does the fake keyboard answer the key table query?
+    std::vector<std::optional<KeyTable>> m_sequence; // if not empty: the successive answers to the key table query
 
     KeyboardController::BackendFactory factory() {
         return [this] {
             auto fake = std::make_unique<FakeBackend>();
             fake->setDevicePresent(m_present);
             fake->setDevice({0x046a, static_cast<std::uint16_t>(m_pid.load())});
+            if (!m_sequence.empty()) fake->setKeyTableSequence(m_sequence);
             if (m_withTable) fake->setKeyTable(*parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4));
             m_fake = fake.get();
             return fake;
@@ -626,6 +628,73 @@ private slots:
         u.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2); // the keyboard's own effects are fine
         QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1));
         QCOMPARE(askedU.count(), 0);
+    }
+    // ---- a key table that looks odd for a known model is read a second time ------------------------------
+    static KeyTable realTable() { return *parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4); }
+    static KeyTable withWChangedTo(std::uint8_t code) {
+        KeyTable t = realTable();
+        t.entries[14].code = code; // slot 14 is the W key on the 00c4: now a usage we do not know
+        return t;
+    }
+    DrawnLayout firstLayoutOf(std::vector<std::optional<KeyTable>> reads, int *readCount = nullptr) {
+        m_sequence = std::move(reads); // given to the fake as it is created, before the first connection reads anything
+        KeyboardController c(factory(), 0);
+        QSignalSpy spy(&c, &KeyboardController::layoutChanged);
+        (void)QTest::qWaitFor([&] { return spy.count() >= 1; }, 5000);
+        if (readCount && m_fake.load()) *readCount = m_fake.load()->keyTableReads();
+        m_sequence.clear();
+        return spy.isEmpty() ? DrawnLayout{} : spy.at(0).at(0).value<DrawnLayout>();
+    }
+    void aCleanTableOfAKnownModelIsReadOnce() {
+        int reads = 0;
+        const DrawnLayout l = firstLayoutOf({realTable()}, &reads);
+        QVERIFY(l.fromKeyboard);
+        QCOMPARE(reads, 1);
+    }
+    // Odd (or failed) first read: up to three reads in all, and the first table that comes up TWICE is the truth.
+    void anOddTableIsReadAgainAndTwoEqualReadsWin() {
+        int reads = 0;
+        const DrawnLayout l = firstLayoutOf({withWChangedTo(0x99), realTable(), realTable()}, &reads);
+        QCOMPARE(reads, 3);
+        QVERIFY(l.fromKeyboard);
+        QCOMPARE(l.hiddenKeys, std::size_t(0)); // the good table came up twice
+    }
+    void twoEqualReadsWinEvenWhenTheyAreTheOddOne() {
+        int reads = 0;
+        const DrawnLayout l = firstLayoutOf({withWChangedTo(0x99), realTable(), withWChangedTo(0x99)}, &reads);
+        QCOMPARE(reads, 3);
+        QVERIFY(l.fromKeyboard);
+        QCOMPARE(l.hiddenKeys, std::size_t(1)); // the keyboard says it twice: believed
+    }
+    void ifTheSecondReadAgreesWithTheFirstThereIsNoThirdRead() {
+        int reads = 0;
+        const DrawnLayout l = firstLayoutOf({withWChangedTo(0x99), withWChangedTo(0x99)}, &reads);
+        QCOMPARE(reads, 2);
+        QVERIFY(l.fromKeyboard);
+        QCOMPARE(l.hiddenKeys, std::size_t(1));
+    }
+    void ifNoTwoOfThreeReadsAgreeTheTableCannotBeTrusted() {
+        int reads = 0;
+        const DrawnLayout l = firstLayoutOf({withWChangedTo(0x99), withWChangedTo(0x98), withWChangedTo(0x97)}, &reads);
+        QCOMPARE(reads, 3);
+        QVERIFY(!l.fromKeyboard); // the full 00c4 drawing, not a guess
+    }
+    void aFailedFirstReadNeedsTwoEqualReadsAfterwards() {
+        int reads = 0;
+        const DrawnLayout l = firstLayoutOf({std::nullopt, realTable(), realTable()}, &reads);
+        QCOMPARE(reads, 3);
+        QVERIFY(l.fromKeyboard);
+        reads = 0;
+        const DrawnLayout once = firstLayoutOf({std::nullopt, realTable(), std::nullopt}, &reads); // only one good read
+        QCOMPARE(reads, 3);
+        QVERIFY(!once.fromKeyboard);
+    }
+    void aModelWithoutAReferenceIsNotReadTwiceWhenItLooksFine() {
+        m_pid = 0x00B7;
+        int reads = 0;
+        const DrawnLayout l = firstLayoutOf({withWChangedTo(0x99)}, &reads); // nothing to compare it with
+        QCOMPARE(reads, 1);
+        QVERIFY(l.fromKeyboard);
     }
     // ---- per-key pictures need to know the keyboard's own slots --------------------------------------------
     void anUnverifiedBoardWhoseKeyTableCannotBeReadGetsNoPerKeyPicture() {

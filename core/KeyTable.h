@@ -56,6 +56,16 @@ struct KeyTable {
     std::optional<std::uint8_t> hid(std::size_t slot) const;
     // The consumer page usage (calculator 0x0192, previous 0xB6, play/pause 0xCD, next 0xB5, ...).
     std::optional<std::uint16_t> consumerUsage(std::size_t slot) const;
+
+    // Two reads of the same keyboard give equal tables: how a corrupted read is told from a true one.
+    friend bool operator==(const KeyTable &a, const KeyTable &b) {
+        if (a.info != b.info) return false;
+        for (std::size_t i = 0; i < a.entries.size(); ++i) {
+            const KeyTableEntry &x = a.entries[i], &y = b.entries[i];
+            if (x.flags != y.flags || x.modifier != y.modifier || x.code != y.code || x.index != y.index) return false;
+        }
+        return true;
+    }
 };
 
 // nullopt unless keymap is 126 x 3 bytes, indexes 126 bytes and info 34 bytes.

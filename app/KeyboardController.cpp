@@ -144,13 +144,52 @@ private:
     }
     // Once per connection: ask the keyboard which keys it has (read-only), but only a model we may use at all.
     // Whatever goes wrong, the app keeps working with the full 00c4 drawing.
+    // For a model whose table we know what to expect of (the 00c4: the slot map confirmed on hardware), a table that does
+    // not match it is odd. A bit that flipped on the way is far more likely than a keyboard that describes itself
+    // differently, so an odd or failed first read is not believed on its own: the table is read up to three times in all
+    // and the first one that comes up twice is taken as the truth (even if it is the odd one: then the keyboard says so).
+    // Three different answers means the table cannot be trusted. A first read that looks normal is taken at once.
+    static bool looksOdd(int pid, const KeyTable &table) {
+        if (pid != kVerifiedSlotsPid) return false; // no reference for any other model
+        // The table also lists keys we do not draw, so it is not compared whole: every key of the confirmed map must be
+        // in the table, in the slot the map says.
+        const SlotMap fromTable = slotMapFromKeyTable(table);
+        for (const auto &[usage, slot] : slotMap00c4()) {
+            const auto it = fromTable.find(usage);
+            if (it == fromTable.end() || it->second != slot) return true;
+        }
+        return false;
+    }
+    bool readTrustedTable(int pid, KeyTable &out) {
+        constexpr int kMaxReads = 3;
+        std::vector<KeyTable> seen; // successful reads so far
+        for (int i = 0; i < kMaxReads; ++i) {
+            KeyTable table;
+            if (!m_backend->readKeyTable(table).ok()) {
+                if (!m_backend->open().ok()) return false; // a failed read may have closed it: reopen, or give up
+                continue;
+            }
+            if (i == 0 && !looksOdd(pid, table)) {
+                out = table;
+                return true;
+            }
+            for (const KeyTable &earlier : seen)
+                if (earlier == table) {
+                    out = table;
+                    return true;
+                }
+            seen.push_back(table);
+        }
+        return false;
+    }
+
     void readLayoutOnce(const DeviceInfo &d) {
         if (m_layoutPid == d.productId) return;
         m_layoutPid = d.productId;
         DrawnLayout layout = fallbackLayout();
         if (!writeBlockReason(d.productId)) {
             KeyTable table;
-            if (m_backend->readKeyTable(table).ok()) layout = layoutFromKeyTable(table, d.productId);
+            if (readTrustedTable(d.productId, table)) layout = layoutFromKeyTable(table, d.productId);
         }
         m_tableOk = layout.fromKeyboard;
         emit layoutRead(layout);
