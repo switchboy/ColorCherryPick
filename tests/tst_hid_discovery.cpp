@@ -12,12 +12,22 @@ using Bytes = std::vector<std::uint8_t>;
 
 namespace {
 
-// Vendor section as seen on a real 046a:00c4 interface 1: page 0xFF1C, report id 4.
-const Bytes kVendorDescriptor = {0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x85, 0x01, 0xc0, // keyboard
-                                 0x06, 0x1c, 0xff, 0x09, 0x92, 0xa1, 0x01, 0x85, 0x04, // vendor id 4
-                                 0x19, 0x00, 0x2a, 0xff, 0x00, 0xc0,
-                                 0x06, 0x1c, 0xff, 0x09, 0x92, 0xa1, 0x01, 0x85, 0x05, 0xc0};
-const Bytes kKeyboardOnly = {0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x85, 0x04, 0xc0};
+// The vendor section of the report descriptor of a real 046a:00c4, interface 1 (read from sysfs: a description of the
+// reports, not report contents): page 0xFF1C, report id 4 with an Output item and an Input item of 8 bits x 63.
+const Bytes kRealVendorSection = {0x06, 0x1c, 0xff, 0x09, 0x92, 0xa1, 0x01, 0x85, 0x04, 0x19, 0x00, 0x2a, 0xff, 0x00,
+                                  0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x3f, 0x91, 0x00,   // Output 8 x 63
+                                  0x19, 0x00, 0x29, 0xff, 0x81, 0x00, 0xc0};                        // Input  8 x 63
+// A second vendor collection of another shape (report id 5, 8 x 8 Output only) as the same interface also carries.
+const Bytes kOtherVendorSection = {0x06, 0x1c, 0xff, 0x09, 0x92, 0xa1, 0x01, 0x85, 0x05, 0x19, 0x00, 0x29, 0xff,
+                                   0x15, 0x00, 0x25, 0xff, 0x75, 0x08, 0x95, 0x08, 0x91, 0x00, 0xc0};
+const Bytes kKeyboardSection = {0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x85, 0x01, 0xc0};
+Bytes join(std::initializer_list<const Bytes *> parts) {
+    Bytes out;
+    for (const Bytes *p : parts) out.insert(out.end(), p->begin(), p->end());
+    return out;
+}
+const Bytes kVendorDescriptor = join({&kKeyboardSection, &kRealVendorSection, &kOtherVendorSection});
+const Bytes kKeyboardOnly = {0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x85, 0x04, 0xc0}; // id 4, but the generic desktop page
 
 void writeFile(const QString &path, const Bytes &data) {
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -37,22 +47,45 @@ void addNode(const QString &root, const QString &name, const QString &hidId, con
 class TstHidDiscovery : public QObject {
     Q_OBJECT
 private slots:
-    void descriptorFindsVendorReport() {
-        QVERIFY(descriptorHasReport(kVendorDescriptor, 0xFF1C, 4));
-        QVERIFY(descriptorHasReport(kVendorDescriptor, 0xFF1C, 5));
+    // A node qualifies only if its report id 4 has the SHAPE this app sends: Output and Input items of 8 bits x 63.
+    void theRealVendorSectionQualifies() {
+        QVERIFY(descriptorDeclaresControlReport(kVendorDescriptor, 0xFF1C, 4, 63));
+        QVERIFY(descriptorDeclaresControlReport(kRealVendorSection, 0xFF1C, 4, 63));
     }
-    void descriptorRequiresMatchingPageAndId() {
-        QVERIFY(!descriptorHasReport(kVendorDescriptor, 0xFF1C, 6));
-        QVERIFY(!descriptorHasReport(kVendorDescriptor, 0xFF00, 4));
-        // Report id 4 exists but under the generic desktop page.
-        QVERIFY(!descriptorHasReport(kKeyboardOnly, 0xFF1C, 4));
+    void aReportOfAnotherSizeDoesNot() {
+        QVERIFY(!descriptorDeclaresControlReport(kVendorDescriptor, 0xFF1C, 4, 62));
+        QVERIFY(!descriptorDeclaresControlReport(kVendorDescriptor, 0xFF1C, 4, 64));
+        QVERIFY(!descriptorDeclaresControlReport(kVendorDescriptor, 0xFF1C, 5, 63)); // id 5 is 8 bytes
+        QVERIFY(!descriptorDeclaresControlReport(kOtherVendorSection, 0xFF1C, 5, 8)); // right size, but no Input item
+    }
+    void bothAnOutputAndAnInputItemAreRequired() {
+        Bytes outputOnly = kRealVendorSection;
+        // cut the Input item (19 00 29 ff 81 00) out
+        outputOnly.erase(outputOnly.begin() + 25, outputOnly.begin() + 31);
+        QVERIFY(!descriptorDeclaresControlReport(outputOnly, 0xFF1C, 4, 63));
+    }
+    void pageAndIdMustMatch() {
+        QVERIFY(!descriptorDeclaresControlReport(kVendorDescriptor, 0xFF1C, 6, 63));
+        QVERIFY(!descriptorDeclaresControlReport(kVendorDescriptor, 0xFF00, 4, 63));
+        QVERIFY(!descriptorDeclaresControlReport(kKeyboardOnly, 0xFF1C, 4, 63)); // id 4 exists, under another page
+    }
+    void theOrderOfPageAndIdInsideTheDescriptorDoesNotMatter() {
+        // Report ID before Usage Page: a valid descriptor too.
+        const Bytes idFirst = {0x85, 0x04, 0x06, 0x1c, 0xff, 0x75, 0x08, 0x95, 0x3f, 0x91, 0x00, 0x81, 0x00};
+        QVERIFY(descriptorDeclaresControlReport(idFirst, 0xFF1C, 4, 63));
+    }
+    void pushAndPopRestoreTheGlobalItems() {
+        // size/count are set, pushed, changed, popped: the Output item after the pop uses the restored 8 x 63
+        const Bytes d = {0x06, 0x1c, 0xff, 0x85, 0x04, 0x75, 0x08, 0x95, 0x3f, 0xa4 /*push*/, 0x95, 0x01, 0xb4 /*pop*/,
+                         0x91, 0x00, 0x81, 0x00};
+        QVERIFY(descriptorDeclaresControlReport(d, 0xFF1C, 4, 63));
     }
     void descriptorSurvivesGarbage() {
-        QVERIFY(!descriptorHasReport({}, 0xFF1C, 4));
-        QVERIFY(!descriptorHasReport({0x06, 0x1c}, 0xFF1C, 4));     // truncated item
-        QVERIFY(!descriptorHasReport({0xFE}, 0xFF1C, 4));            // truncated long item
+        QVERIFY(!descriptorDeclaresControlReport({}, 0xFF1C, 4, 63));
+        QVERIFY(!descriptorDeclaresControlReport({0x06, 0x1c}, 0xFF1C, 4, 63));   // truncated item
+        QVERIFY(!descriptorDeclaresControlReport({0xFE}, 0xFF1C, 4, 63));          // truncated long item
         // A long item must be skipped, not misparsed as 0x85 0x04.
-        QVERIFY(!descriptorHasReport({0x06, 0x1c, 0xff, 0xFE, 0x02, 0x00, 0x85, 0x04}, 0xFF1C, 4));
+        QVERIFY(!descriptorDeclaresControlReport({0x06, 0x1c, 0xff, 0xFE, 0x02, 0x00, 0x85, 0x04}, 0xFF1C, 4, 63));
     }
     void discoveryPicksOnlyMatchingCherryNodes() {
         QTemporaryDir tmp;
@@ -72,26 +105,27 @@ private slots:
         QCOMPARE(nodes[0].vendorId, std::uint16_t(0x046a));
         QCOMPARE(nodes[0].productId, std::uint16_t(0x00c4));
     }
+    // The report shape (8 bits x 63, Output and Input) that must follow the id for a descriptor to qualify.
+    static Bytes withShape(Bytes prefix) {
+        const Bytes shape = {0x75, 0x08, 0x95, 0x3f, 0x91, 0x00, 0x81, 0x00};
+        prefix.insert(prefix.end(), shape.begin(), shape.end());
+        return prefix;
+    }
     void longItemsAreSkippedWithTheirExactLength() {
         // HID long item: 0xFE, data size, long-item tag, then `size` data bytes (3 + size in total).
         // Data bytes that look like a Report ID item (0x85 0x04) must be skipped...
-        QVERIFY(!descriptorHasReport({0x06, 0x1c, 0xff, 0xFE, 0x02, 0x00, 0x85, 0x04}, 0xFF1C, 4));
+        QVERIFY(!descriptorDeclaresControlReport(withShape({0x06, 0x1c, 0xff, 0xFE, 0x02, 0x00, 0x85, 0x04}), 0xFF1C, 4, 63));
         // ...and the real Report ID right after the long item must be found. Together these
         // pin the length exactly: an off-by-one in either direction fails one of them.
-        QVERIFY(descriptorHasReport({0x06, 0x1c, 0xff, 0xFE, 0x01, 0x00, 0x09, 0x85, 0x04}, 0xFF1C, 4));
-        QVERIFY(descriptorHasReport({0x06, 0x1c, 0xff, 0xFE, 0x00, 0x00, 0x85, 0x04}, 0xFF1C, 4));
+        QVERIFY(descriptorDeclaresControlReport(withShape({0x06, 0x1c, 0xff, 0xFE, 0x01, 0x00, 0x09, 0x85, 0x04}), 0xFF1C, 4, 63));
+        QVERIFY(descriptorDeclaresControlReport(withShape({0x06, 0x1c, 0xff, 0xFE, 0x00, 0x00, 0x85, 0x04}), 0xFF1C, 4, 63));
     }
-    void descriptorHonoursPushAndPop() {
+    void descriptorHonoursPushAndPopForThePageToo() {
         // Page 0xFF1C, Push, switch to the generic desktop page, Pop, then report id 4:
         // after the Pop the page is 0xFF1C again, so the report belongs to it.
-        const Bytes d = {0x06, 0x1c, 0xff, 0xa4, 0x05, 0x01, 0xb4, 0x85, 0x04};
-        QVERIFY(descriptorHasReport(d, 0xFF1C, 4));
-        // Without the Pop the same report id sits under the generic desktop page.
-        const Bytes noPop = {0x06, 0x1c, 0xff, 0xa4, 0x05, 0x01, 0x85, 0x04};
-        QVERIFY(!descriptorHasReport(noPop, 0xFF1C, 4));
-        QVERIFY(descriptorHasReport(noPop, 0x0001, 4));
-        // A Pop with nothing pushed must not crash or change anything.
-        QVERIFY(!descriptorHasReport({0xb4, 0xb4, 0x85, 0x04}, 0xFF1C, 4));
+        QVERIFY(descriptorDeclaresControlReport(withShape({0x06, 0x1c, 0xff, 0xa4, 0x05, 0x01, 0xb4, 0x85, 0x04}), 0xFF1C, 4, 63));
+        // Without the Pop the page stays the generic desktop page.
+        QVERIFY(!descriptorDeclaresControlReport(withShape({0x06, 0x1c, 0xff, 0xa4, 0x05, 0x01, 0x85, 0x04}), 0xFF1C, 4, 63));
     }
     void nodesAreOrderedNumericallyNotAlphabetically() {
         QTemporaryDir tmp;

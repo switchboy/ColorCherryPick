@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "backend/HidDescriptor.h"
+#include "core/Protocol.h"
 
 namespace fs = std::filesystem;
 
@@ -78,7 +79,7 @@ std::vector<HidrawNode> findCherryControlNodes(const DiscoveryPaths &paths) {
         if (node.vendorId != kCherryVendorId) continue;
 
         const auto descriptor = readFile(entry.path() / "device" / "report_descriptor");
-        if (!descriptorHasReport(descriptor, kCherryUsagePage, kCherryReportId)) continue;
+        if (!descriptorDeclaresControlReport(descriptor, kCherryUsagePage, kCherryReportId, proto::kReportSize - 1)) continue;
 
         node.devPath = (fs::path(paths.devRoot) / name).string();
         result.push_back(node);
