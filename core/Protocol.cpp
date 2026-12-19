@@ -101,11 +101,11 @@ std::array<Report, 4> staticColorTransaction(Rgb color, Brightness brightness) {
     return effectTransaction(e);
 }
 
-Report customLedChunk(const Frame &frame, std::size_t chunkIndex) {
+std::optional<Report> customLedChunk(const Frame &frame, std::size_t chunkIndex) {
     constexpr std::size_t kTotalBytes = kKeySlots * 3;
+    if (chunkIndex >= kCustomChunkCount) return std::nullopt;
     const std::size_t offset = chunkIndex * kCustomChunkBytes;
     Report r = makeReport(kCmdSetCustomLed);
-    if (offset >= kTotalBytes) return seal(r); // out of range: harmless empty chunk
 
     const std::size_t length = std::min(kCustomChunkBytes, kTotalBytes - offset);
     r[4] = static_cast<std::uint8_t>(length);
@@ -130,7 +130,7 @@ std::vector<Report> customFrameTransaction(const Frame &frame, Brightness bright
     std::vector<Report> out;
     out.reserve(4 + kCustomChunkCount);
     for (const Report &r : effectTransaction(e)) out.push_back(r);
-    for (std::size_t i = 0; i < kCustomChunkCount; ++i) out.push_back(customLedChunk(frame, i));
+    for (std::size_t i = 0; i < kCustomChunkCount; ++i) out.push_back(*customLedChunk(frame, i)); // i < kCustomChunkCount
     return out;
 }
 

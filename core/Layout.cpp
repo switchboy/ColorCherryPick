@@ -84,6 +84,8 @@ DrawnLayout layoutFromKeyTable(const KeyTable &table, std::uint16_t pid) {
     }
     for (std::size_t s = 0; s < proto::kKeySlots; ++s)
         if (table.hasKey(s) && !used[s]) l.undrawnSlots.push_back(s);
+    // A table in which not one of our keys exists is of no use to the drawing: show the full one instead of nothing.
+    if (std::none_of(l.visible.begin(), l.visible.end(), [](bool v) { return v; })) return fallbackLayout();
     l.bounds = boundsOf(l.visible);
     return l;
 }

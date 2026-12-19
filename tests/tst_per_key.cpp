@@ -17,6 +17,24 @@ int countNonBlack(const KeyColors &k) {
 class TstPerKey : public QObject {
     Q_OBJECT
 private slots:
+    void aFrameBuiltFromAMapNeverLetsTwoKeysShareASlot() {
+        SlotMap map = slotMap00c4();
+        map[0x1A] = map.at(0x04); // W and A claim the same slot
+        KeyColors colors;
+        colors.set(*previewKeyIndexByHid(0x1A), {1, 1, 1});
+        colors.set(*previewKeyIndexByHid(0x04), {2, 2, 2});
+        const FrameResult r = buildFrame(colors, map);
+        QVERIFY(!r.unmapped.empty()); // the clash is reported, not silently resolved by "the last one wins"
+    }
+    void paintCountsEachKeyOnce() {
+        KeyColors colors;
+        QCOMPARE(colors.paint({0x1A, 0x1A, 0x04}, {5, 5, 5}), std::size_t(2));
+    }
+    void usageZeroMeansNoUsageAndMatchesNoKey() {
+        QVERIFY(!previewKeyIndexByHid(0).has_value());
+        KeyColors colors;
+        QCOMPARE(colors.paint({0}, {5, 5, 5}), std::size_t(0));
+    }
     void startsAllOff() {
         const KeyColors k;
         QCOMPARE(k.size(), previewKeys().size());

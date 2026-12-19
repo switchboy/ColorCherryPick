@@ -30,6 +30,7 @@ Report readQuery(const ReadQuery &query) {
 
 bool isValidReadReply(const Report &reply) {
     if (reply[0] != kReportId) return false;
+    if (reply[4] > kReportSize - 8) return false; // data starts at byte 8: a longer claim cannot fit the report
     std::uint16_t sum = 0;
     for (std::size_t i = 3; i <= 7; ++i) sum = static_cast<std::uint16_t>(sum + reply[i]);
     return static_cast<std::uint16_t>(reply[1] | (reply[2] << 8)) == sum;
@@ -59,8 +60,12 @@ std::optional<KeyTable> parseKeyTable(const std::vector<std::uint8_t> &info, con
         return std::nullopt;
     KeyTable t;
     std::copy(info.begin(), info.end(), t.info.begin());
-    for (std::size_t i = 0; i < proto::kKeySlots; ++i)
+    for (std::size_t i = 0; i < proto::kKeySlots; ++i) {
+        // The app places a colour by the position of the entry. That is the entry's own index on the 00c4 (checked on the
+        // real capture). A table that numbers its keys any other way was never verified, so it is not used.
+        if (indexes[i] != 0xff && indexes[i] != i) return std::nullopt;
         t.entries[i] = {keymap[3 * i], keymap[3 * i + 1], keymap[3 * i + 2], indexes[i]};
+    }
     return t;
 }
 

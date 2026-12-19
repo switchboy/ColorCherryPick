@@ -18,6 +18,15 @@ std::size_t slotOf(const char *name) {
 class TstKeySlots : public QObject {
     Q_OBJECT
 private slots:
+    void aSlotBeyondTheFrameIsNotASlot() {
+        PreviewKey key;
+        key.slot = static_cast<int>(proto::kKeySlots); // one past the end
+        QVERIFY(!keySlot(key).has_value());
+        key.slot = 5000;
+        QVERIFY(!keySlot(key).has_value());
+        key.slot = static_cast<int>(proto::kKeySlots) - 1;
+        QCOMPARE(*keySlot(key), proto::kKeySlots - 1);
+    }
     void everyDrawnKeyHasASlotInsideTheMatrix() {
         for (const PreviewKey &k : previewKeys()) {
             const auto slot = keySlot(k);

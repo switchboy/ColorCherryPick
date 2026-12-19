@@ -116,7 +116,10 @@ const SlotMap &slotMap00c4() {
 }
 
 std::optional<std::size_t> keySlot(const PreviewKey &key) {
-    if (key.slot >= 0) return static_cast<std::size_t>(key.slot);
+    if (key.slot >= 0) {
+        if (static_cast<std::size_t>(key.slot) >= proto::kKeySlots) return std::nullopt; // not a slot of the frame
+        return static_cast<std::size_t>(key.slot);
+    }
     const auto it = slotMap00c4().find(key.hid);
     if (it == slotMap00c4().end()) return std::nullopt;
     return it->second;

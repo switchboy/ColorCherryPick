@@ -117,7 +117,8 @@ private slots:
         QCOMPARE(slotOfKey(other, "PlayPause"), 114);
     }
     void anUnusableTableFallsBackToTheFullDrawing() {
-        const auto empty = parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(378), std::vector<std::uint8_t>(126));
+        const auto empty = parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(378), std::vector<std::uint8_t>(126, 0xff));
+        QVERIFY(empty.has_value());
         const DrawnLayout l = layoutFromKeyTable(*empty, 0x00C4);
         QVERIFY(!l.fromKeyboard);
         QCOMPARE(l.hiddenKeys, std::size_t(0));
@@ -180,6 +181,18 @@ private slots:
         QVERIFY(gradientParameter(pause, 0, l.bounds) > 0.9);
         QVERIFY(gradientParameter(pause, 0) < 0.8); // with the whole drawing's box it would stop short
         QVERIFY(gradientParameter(previewKeys()[*previewKeyIndexByHid(0x29)], 0, l.bounds) < 0.1); // Esc, the start
+    }
+    void aTableWithNoKeyWeDrawIsUnusableAndGivesTheFullDrawing() {
+        KeyTable t = realTable();
+        for (std::size_t s = 0; s < proto::kKeySlots; ++s) {
+            t.entries[s].index = 0xff; // nothing has a key ...
+        }
+        t.entries[10].index = 10;      // ... except one slot with a usage we do not draw
+        t.entries[10].flags = 0x20; t.entries[10].code = 0x87;
+        const DrawnLayout l = layoutFromKeyTable(t, 0x00B7);
+        QVERIFY(!l.fromKeyboard);
+        QCOMPARE(l.hiddenKeys, std::size_t(0));
+        QVERIFY(l.bounds.width() > 1.0);
     }
     void boundsAlwaysCoverTheVisibleKeys() {
         const DrawnLayout l = layoutFromKeyTable(withoutSlots({}), 0x00C4);

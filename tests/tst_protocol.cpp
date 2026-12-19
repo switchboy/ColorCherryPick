@@ -135,7 +135,7 @@ private slots:
                                   "0486000b2a5001"};
         const Frame black{};
         for (std::size_t i = 0; i < kCustomChunkCount; ++i)
-            QCOMPARE(toHex(customLedChunk(black, i)), golden(expected[i]));
+            QCOMPARE(toHex(*customLedChunk(black, i)), golden(expected[i]));
     }
     void customChunkPlacesColoursInOrder() {
         Frame f{};
@@ -144,7 +144,7 @@ private slots:
         f[2] = {0, 0xff, 0};
         f[3] = {0, 0, 0xff};
         f[4] = {0xee, 0xee, 0xee};
-        const Report r = customLedChunk(f, 0);
+        const Report r = *customLedChunk(f, 0);
         const std::uint8_t expected[] = {0x11, 0x11, 0x11, 0xff, 0, 0, 0, 0xff, 0, 0, 0, 0xff, 0xee, 0xee, 0xee};
         for (std::size_t i = 0; i < sizeof(expected); ++i)
             QCOMPARE(r[8 + i], expected[i]);
@@ -154,28 +154,28 @@ private slots:
         // 56 bytes per chunk is not divisible by 3: key 18 spans chunks 0 and 1.
         Frame f{};
         f[18] = {1, 2, 3};
-        QCOMPARE(customLedChunk(f, 0)[8 + 54], std::uint8_t(1));
-        QCOMPARE(customLedChunk(f, 0)[8 + 55], std::uint8_t(2));
-        QCOMPARE(customLedChunk(f, 1)[8 + 0], std::uint8_t(3));
+        QCOMPARE((*customLedChunk(f, 0))[8 + 54], std::uint8_t(1));
+        QCOMPARE((*customLedChunk(f, 0))[8 + 55], std::uint8_t(2));
+        QCOMPARE((*customLedChunk(f, 1))[8 + 0], std::uint8_t(3));
     }
     void lastKeyLandsInLastChunk() {
         Frame f{};
         f[kKeySlots - 1] = {7, 8, 9};
-        const Report last = customLedChunk(f, kCustomChunkCount - 1);
+        const Report last = *customLedChunk(f, kCustomChunkCount - 1);
         QCOMPARE(last[4], std::uint8_t(42)); // shorter final chunk
         QCOMPARE(last[8 + 39], std::uint8_t(7));
         QCOMPARE(last[8 + 41], std::uint8_t(9));
     }
-    void outOfRangeChunkIsHarmless() {
-        const Report r = customLedChunk(Frame{}, 99);
-        QVERIFY(isValid(r));
-        QCOMPARE(r[4], std::uint8_t(0));
+    void anOutOfRangeChunkIsRefusedNotBuiltAsAnUnknownPacketShape() {
+        QVERIFY(!customLedChunk(Frame{}, kCustomChunkCount).has_value());
+        QVERIFY(!customLedChunk(Frame{}, 99).has_value());
+        QVERIFY(customLedChunk(Frame{}, kCustomChunkCount - 1).has_value());
     }
     void customHeaderIsTheChoiceCopiedFromCherryrgb() {
-        // OPEN QUESTION (spike S2): the vendor-tool vector for Custom has speed 0 (VeryFast) and the
-        // colour of whatever was selected; cherryrgb-rs, which works on other models, sends
-        // speed Slow and black. Both are unverified on a 00c4. This test pins what we send now so
-        // that changing it is a deliberate decision, not an accident.
+        // The vendor-tool vector for Custom has speed 0 (VeryFast) and the colour of whatever was selected;
+        // cherryrgb-rs, which works on other models, sends speed Slow and black. We send the second, and per-key frames
+        // with that header were verified on a 00c4 (docs/spike-2.md, S2b). This test pins what we send, so that
+        // changing it is a deliberate decision, not an accident.
         Effect expected;
         expected.mode = Mode::Custom;
         expected.brightness = Brightness::High;

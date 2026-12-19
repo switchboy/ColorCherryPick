@@ -40,7 +40,7 @@ class TstKeyboardController : public QObject {
     }
 
 private slots:
-    void init() { m_fake = nullptr; m_present = true; m_pid = 0x00C4; m_withTable = false; }
+    void init() { m_fake = nullptr; m_present = true; m_pid = 0x00C4; m_withTable = true; }
 
     void connectsOnStartup() {
         KeyboardController c(factory(), 0);
@@ -261,8 +261,8 @@ private slots:
         } // destructor runs with the 300 ms write still in flight
         QVERIFY2(timer.elapsed() < 3000, qPrintable(QString::number(timer.elapsed())));
     }
-    void theUiNeverProducesPerKeyWrites() {
-        // Flash wear: only apply() and applyEffect() exist for the UI, and neither sends a frame.
+    void applyAndApplyEffectNeverSendAFrame() {
+        // Flash wear: a per-key frame goes out only through applyPerKey; apply() and applyEffect() never send one.
         KeyboardController c(factory(), 0);
         QTRY_VERIFY(c.connected());
         for (int i = 0; i < 4; ++i) {
@@ -527,7 +527,8 @@ private slots:
         QCOMPARE(layout.hiddenKeys, std::size_t(0));
     }
     void aKeyboardThatCannotBeReadGivesTheFullDrawing() {
-        KeyboardController c(factory(), 0); // the fake has no table
+        m_withTable = false; // the fake does not answer the key table query
+        KeyboardController c(factory(), 0);
         QSignalSpy spy(&c, &KeyboardController::layoutChanged);
         QTRY_VERIFY(spy.count() >= 1);
         QVERIFY(!spy.at(0).at(0).value<DrawnLayout>().fromKeyboard);
@@ -625,6 +626,28 @@ private slots:
         u.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2); // the keyboard's own effects are fine
         QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1));
         QCOMPARE(askedU.count(), 0);
+    }
+    // ---- per-key pictures need to know the keyboard's own slots --------------------------------------------
+    void anUnverifiedBoardWhoseKeyTableCannotBeReadGetsNoPerKeyPicture() {
+        m_pid = 0x00B7;
+        m_withTable = false;
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        QSignalSpy asked(&c, &KeyboardController::confirmationNeeded);
+        c.applyPerKey(&redEditor());
+        QTRY_VERIFY(!c.busy());
+        QTRY_VERIFY(c.errorText().contains("key table"));
+        QVERIFY(m_fake.load()->frames().empty());
+        QCOMPARE(asked.count(), 0); // nothing to confirm: it would not be sent anyway
+        c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2); // the keyboard's own effects do not need slots
+        QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1));
+    }
+    void theVerified00c4NeedsNoTableForItsConfirmedSlots() {
+        m_withTable = false; // 00c4: its slots were confirmed by eye, a failed table read does not matter
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        c.applyPerKey(&redEditor());
+        QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
     }
     // ---- the paths that used to get past a UI-side check ------------------------------------------------
     void applyingBeforeTheModelIsKnownStillAsksWhenTheBoardAppears() {

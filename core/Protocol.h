@@ -1,10 +1,11 @@
 #pragma once
 
 // Cherry RGB keyboard wire protocol: pure encoding, no I/O, no Qt.
-// Only byte layouts verified on real hardware (046a:00c4) live here.
-// See docs/spike-0.md.
+// The packet layouts here were verified on a 046a:00c4 (docs/spike-0.md, spike-1.md, spike-2.md); the mode values come
+// from the vendor tool's traffic (via cherryrgb-rs) and all ten offered modes were checked on that keyboard.
 
 #include <array>
+#include <optional>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -25,7 +26,7 @@ enum class Speed : std::uint8_t { VeryFast = 0, Fast = 1, Medium = 2, Slow = 3, 
 // Built-in firmware modes (values from the vendor tool traffic, via cherryrgb-rs).
 // Only the "official" ones are listed. The unofficial ones (radar 0x04, vortex 0x05, fire 0x06, stars 0x07, rain 0x0B,
 // wave-mid 0x0E) were tried on a 00c4 and are ignored by it (docs/spike-1.md), so they are not offered.
-// Static is verified on a 046a:00c4; the rest are unverified there until spike S1.
+// All ten were verified on a 046a:00c4 (docs/spike-1.md).
 enum class Mode : std::uint8_t {
     Wave = 0x00,      // colour + speed, or rainbow
     Spectrum = 0x01,  // speed
@@ -48,7 +49,7 @@ struct Effect {
     bool rainbow = false; // use the firmware's colour cycling instead of `color`
 };
 
-// One colour per key slot. The slot to physical key mapping is per model (spike S2).
+// One colour per key slot. Which key a slot is depends on the model: see the key table (core/KeyTable.h).
 constexpr std::size_t kKeySlots = 126;
 using Frame = std::array<Rgb, kKeySlots>;
 
@@ -79,10 +80,12 @@ std::array<Report, 4> staticColorTransaction(Rgb color, Brightness brightness);
 // Layout: [3]=0x0B, [4]=data length, [5..6]=byte offset (u16 LE), [7]=0, [8..]=RGB triples.
 constexpr std::size_t kCustomChunkBytes = 56;
 constexpr std::size_t kCustomChunkCount = (kKeySlots * 3 + kCustomChunkBytes - 1) / kCustomChunkBytes; // 7
-Report customLedChunk(const Frame &frame, std::size_t chunkIndex);
+// One data chunk of a per-key frame, chunkIndex 0 .. kCustomChunkCount - 1. nullopt for anything else: an out of range
+// chunk would be a packet shape nobody ever recorded, and none is built.
+std::optional<Report> customLedChunk(const Frame &frame, std::size_t chunkIndex);
 
 // Sequence the vendor tool uses for per-key colours: start, set-animation(Custom),
-// trailer, end, then the 7 data chunks. UNVERIFIED on a 046a:00c4 until spike S2.
+// trailer, end, then the 7 data chunks. Verified on a 046a:00c4 (docs/spike-2.md, S2b).
 // This writes keyboard memory: call once per user action, never at animation rate.
 std::vector<Report> customFrameTransaction(const Frame &frame, Brightness brightness);
 

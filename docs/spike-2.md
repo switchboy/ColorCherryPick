@@ -26,7 +26,7 @@ len 0x2a @ 0x150 (378 bytes); 0x1B len 0x38 @ 0x00 0x38 and len 0x0e @ 0x70 (126
   Seen in the table: column 0 is Esc, `, Tab, Caps, LShift, LCtrl (rows 0..5).
 
 ## Match with our drawing (core/PreviewLayout.cpp)
-- All 104 keys of our layout appear in the keyboard's table (by HID usage).
+- All 104 typing and keypad keys of our layout appear in the keyboard's table (by HID usage).
 - LCtrl (0xE0) appears twice (slots 5 and 71; slot 71 has flags 0xa0, probably the Fn key).
 - Slots with no key (index 0xff): 23, 29, 88, 93, 99, 100, 107, 125.
 - Extra slots that our ANSI drawing does not have: ISO/JIS positions (0x64, 0x8b, 0x8a, 0x88, 0x32, 0x87, 0x89, 0x85)

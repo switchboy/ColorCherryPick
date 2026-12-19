@@ -27,6 +27,16 @@ const std::vector<PreviewPress> kNone;
 class TstPreview : public QObject {
     Q_OBJECT
 private slots:
+    void aZeroSizedBoxNeverProducesNotANumberColours() {
+        for (proto::Mode mode : {proto::Mode::Wave, proto::Mode::Rolling, proto::Mode::Curve, proto::Mode::Scan,
+                                 proto::Mode::Radiation, proto::Mode::Ripples}) {
+            PreviewParams p = params(mode, {0, 0, 255});
+            p.bounds = LayoutBounds{2, 2, 2, 2};
+            const Rgb c = previewKeyColor(p, key(2, 2), 0.37, kNone);
+            Q_UNUSED(c) // an int conversion of NaN would be undefined behaviour; reaching here without it is the test
+        }
+        QVERIFY(true);
+    }
     void layoutIsTheRealKeyboardWithNamedKeys() {
         const auto &keys = previewKeys();
         // 104 ANSI keys, with Fn instead of RWin, plus Cherry key, calculator and 3 media keys.

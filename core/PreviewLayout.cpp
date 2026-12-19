@@ -84,6 +84,7 @@ const std::vector<PreviewKey> &previewKeys() {
 }
 
 std::optional<std::size_t> previewKeyIndexByHid(std::uint8_t hid) {
+    if (hid == 0) return std::nullopt; // 0 means "no usage" (Cherry, Fn, media keys): it names no particular key
     const auto &keys = previewKeys();
     for (std::size_t i = 0; i < keys.size(); ++i)
         if (keys[i].hid == hid) return i;

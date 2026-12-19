@@ -16,6 +16,27 @@ bool near(Rgb a, Rgb b, int tol = 1) {
 class TstGradient : public QObject {
     Q_OBJECT
 private slots:
+    void notANumberNeverEntersAStopOrTheAngle() {
+        Gradient g;
+        const double before = g.stops()[0].position;
+        g.moveStop(0, std::nan(""));
+        QCOMPARE(g.stops()[0].position, before);
+        g.moveStop(0, std::numeric_limits<double>::infinity());
+        QVERIFY(std::isfinite(g.stops()[0].position));
+        g.setAngle(90);
+        g.setAngle(std::nan(""));
+        QCOMPARE(g.angle(), 90.0);
+        g.setAngle(std::numeric_limits<double>::infinity());
+        QCOMPARE(g.angle(), 90.0);
+        QVERIFY(g.stops()[0].position <= g.stops()[1].position);
+    }
+    void aGradientOverAnEmptyBoxIsAMiddleValueNotNotANumber() {
+        PreviewKey key;
+        key.x = 3; key.y = 3;
+        const double t = gradientParameter(key, 45, LayoutBounds{3, 3, 3, 3});
+        QVERIFY(std::isfinite(t));
+        QCOMPARE(t, 0.5);
+    }
     void startsWithTwoStopsRedToBlue() {
         const Gradient g;
         QCOMPARE(g.stops().size(), std::size_t(2));

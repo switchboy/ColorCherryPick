@@ -1,10 +1,10 @@
 #pragma once
 
 // Keyboard drawing for the preview and the per-key editor: the CHERRY MX BOARD 2.0S FL RGB (US)
-// as the owner saw it on the real keyboard: a full-size ANSI layout plus the Cherry key, the
-// calculator and three media keys, with Fn instead of a right Windows key. Drawn by us, in key units (one standard key = 1 x 1). Every key carries a name and
-// its USB HID keyboard-page usage id (a public standard), which is how a key on screen will be
-// matched to a lighting slot of the keyboard once that table has been verified (spike S2).
+// as seen on the real keyboard: a full-size ANSI layout plus the Cherry key, the calculator and three media
+// keys, with Fn instead of a right Windows key (109 keys). Drawn by us, in key units (one standard key = 1 x 1). Every
+// key carries a name and its USB HID usage id (a public standard), which is how a key on screen is matched to a
+// lighting slot through the keyboard's own key table (core/Layout.h, docs/spike-2.md).
 
 #include <cstddef>
 #include <cstdint>

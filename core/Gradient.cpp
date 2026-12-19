@@ -21,6 +21,7 @@ Rgb lerp(Rgb a, Rgb b, double t) {
 Gradient::Gradient() : m_stops{{0.0, {255, 0, 0}}, {1.0, {0, 0, 255}}} {}
 
 void Gradient::setAngle(double degrees) {
+    if (!std::isfinite(degrees)) return; // fmod(inf) is NaN, and NaN would poison every colour after it
     m_angle = std::fmod(degrees, 360.0);
     if (m_angle < 0) m_angle += 360.0;
 }
@@ -61,7 +62,7 @@ bool Gradient::removeStop(std::size_t index) {
 }
 
 void Gradient::moveStop(std::size_t index, double position) {
-    if (index >= m_stops.size()) return;
+    if (index >= m_stops.size() || std::isnan(position)) return; // clamp() lets NaN through and would break the order
     const double low = index > 0 ? m_stops[index - 1].position : 0.0;
     const double high = index + 1 < m_stops.size() ? m_stops[index + 1].position : 1.0;
     m_stops[index].position = std::clamp(position, low, high);
@@ -79,6 +80,7 @@ double gradientParameter(const PreviewKey &key, double angleDegrees, const Layou
                               along(box.maxX, box.maxY)};
     const double lo = *std::min_element(std::begin(corners), std::end(corners));
     const double hi = *std::max_element(std::begin(corners), std::end(corners));
+    if (!(hi - lo > 1e-9)) return 0.5; // a box without extent has no "from" and "to": the middle of the gradient
     return std::clamp((along(key.x, key.y) - lo) / (hi - lo), 0.0, 1.0);
 }
 

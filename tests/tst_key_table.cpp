@@ -57,6 +57,46 @@ private slots:
         r[4] = 0x37;                 // ...the header is
         QVERIFY(!proto::isValidReadReply(r));
     }
+    void aReplyClaimingMoreDataThanFitsTheReportIsRefusedEvenWithAMatchingChecksum() {
+        proto::Report r{};
+        r[0] = 0x04; r[3] = 0x07; r[4] = 57; // 8 + 57 > 64
+        std::uint16_t sum = 0;
+        for (int i = 3; i <= 7; ++i) sum = std::uint16_t(sum + r[i]);
+        r[1] = std::uint8_t(sum & 0xff); r[2] = std::uint8_t(sum >> 8);
+        QVERIFY(!proto::isValidReadReply(r));
+        r[4] = 56; // exactly fits
+        sum = 0;
+        for (int i = 3; i <= 7; ++i) sum = std::uint16_t(sum + r[i]);
+        r[1] = std::uint8_t(sum & 0xff); r[2] = std::uint8_t(sum >> 8);
+        QVERIFY(proto::isValidReadReply(r));
+    }
+    void aReplyOnAnotherReportIdIsRefused() {
+        proto::Report r{};
+        r[0] = 0x05;
+        QVERIFY(!proto::isValidReadReply(r));
+    }
+    // ---- the table's own numbering ----------------------------------------------------------------------
+    // The app places a colour by the position of an entry in the table. That equals the entry's "index" byte on the
+    // 00c4 (checked here on the real capture); a table that numbers its keys differently was not verified, so it is
+    // not used rather than guessed at.
+    void theRealCaptureNumbersItsKeysByPosition() {
+        for (std::size_t i = 0; i < proto::kKeySlots; ++i) {
+            const auto idx = testdata::kIndexes00c4[i];
+            QVERIFY2(idx == 0xff || idx == i, "slot position and index differ on the 00c4");
+        }
+    }
+    void aTableWhoseIndexBytesDisagreeWithTheirPositionIsNotUsed() {
+        std::vector<std::uint8_t> keymap(378, 0), indexes(126, 0xff), info(34, 0);
+        keymap[0] = 0x20; keymap[2] = 0x29; indexes[0] = 7; // slot 0 claims to be LED 7
+        QVERIFY(!parseKeyTable(info, keymap, indexes).has_value());
+        indexes[0] = 0;
+        QVERIFY(parseKeyTable(info, keymap, indexes).has_value());
+    }
+    void wrongSizedInputsAreRefused() {
+        QVERIFY(!parseKeyTable(std::vector<std::uint8_t>(35), std::vector<std::uint8_t>(378), std::vector<std::uint8_t>(126)));
+        QVERIFY(!parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(379), std::vector<std::uint8_t>(126)));
+        QVERIFY(!parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(378), std::vector<std::uint8_t>(127)));
+    }
     // ---- parsing the real table -----------------------------------------------------------------------
     void parsesTheRealCapture() {
         const KeyTable t = realTable();
@@ -117,11 +157,14 @@ private slots:
         QVERIFY(!parseKeyTable(kInfo00c4, kKeymap00c4, shortIdx).has_value());
         QVERIFY(!parseKeyTable({}, {}, {}).has_value());
     }
-    void anAllZeroTableHasNoUsableKeys() {
+    void aTableWithoutAnyKeyHasNoUsableKeys() {
         const auto t = parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(378),
-                                     std::vector<std::uint8_t>(126));
+                                     std::vector<std::uint8_t>(126, 0xff)); // 0xff everywhere: no slot has a key
         QVERIFY(t.has_value());
         QVERIFY(slotMapFromKeyTable(*t).empty());
+    }
+    void aTableOfZeroIndexesIsNotANumberingAndIsRefused() {
+        QVERIFY(!parseKeyTable(std::vector<std::uint8_t>(34), std::vector<std::uint8_t>(378), std::vector<std::uint8_t>(126)));
     }
 };
 

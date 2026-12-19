@@ -28,7 +28,7 @@ public slots:
         if (!m_backend) return fail();
         const Status s = m_backend->open();
         if (s.ok()) announceDevice();
-        else m_layoutPid = -1;
+        else { m_layoutPid = -1; m_tableOk = false; }
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -51,6 +51,13 @@ public slots:
             if (refuse()) return;
             // refuse() passed, so the device is known here.
             const int pid = m_backend->device()->productId;
+            // A per-key picture is placed by the keyboard's own key table. Only the 00c4's slots were confirmed by eye
+            // without it; for any other board whose table could not be read, writing 00c4 slots would be a guess.
+            if (!m_tableOk && pid != kVerifiedSlotsPid) {
+                emit refused(QStringLiteral("This keyboard's key table could not be read, so per-key colours are not "
+                                            "available for it (the keyboard's own effects still work)."));
+                return;
+            }
             if (needsConfirmation(static_cast<std::uint16_t>(pid)) && !m_confirmed.count(pid)) {
                 emit confirmationRequested(pid, QString::fromStdString(describeDevice(static_cast<std::uint16_t>(pid)).name), request);
                 return; // nothing was written
@@ -70,7 +77,7 @@ public slots:
         m_backend->close();
         const Status s = m_backend->open();
         if (s.ok()) announceDevice();
-        else m_layoutPid = -1; // gone: read the table again when a keyboard comes back
+        else { m_layoutPid = -1; m_tableOk = false; } // gone: read the table again when a keyboard comes back
         emit probed(m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -102,6 +109,7 @@ private:
             KeyTable table;
             if (m_backend->readKeyTable(table).ok()) layout = layoutFromKeyTable(table, d.productId);
         }
+        m_tableOk = layout.fromKeyboard;
         emit layoutRead(layout);
     }
     // Lighting is only ever written to supported models, never to a board in service mode.
@@ -123,6 +131,8 @@ private:
     KeyboardController::BackendFactory m_factory;
     std::unique_ptr<KeyboardBackend> m_backend;
     int m_layoutPid = -1; // product id whose key table was read on this connection
+    bool m_tableOk = false; // that table was read and is usable
+    static constexpr int kVerifiedSlotsPid = 0x00C4; // the one model whose slot map was confirmed on hardware
     std::set<int> m_confirmed; // models whose per-key question was answered yes
 };
 

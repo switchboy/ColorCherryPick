@@ -19,7 +19,7 @@
 - **Done, negative:** two-colour experiment (docs/spike-1.md): the keyboard ignores a second colour in the packet.
 - **Preview:** animated approximation of each effect (owner: "will look cool"). Reactive modes react to mouse clicks on the preview keys.
 
-- **E2a done (2026-12-18):** the drawing is a full-size ANSI layout (104 keys), every key has a name and its USB HID
+- **E2a done (2026-12-18):** the drawing is a full-size ANSI layout (109 keys with the Cherry, Fn, calculator and media keys), every key has a name and its USB HID
   usage id (public standard). Spike S2 should therefore only have to produce HID usage -> lighting slot; `buildFrame`
   already consumes such a `SlotMap`. Until it exists, per-key Apply is disabled in the UI.
 - Whole keyboard stays the default tab; Per key is the toggle (owner decision).

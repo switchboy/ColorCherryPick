@@ -1,8 +1,8 @@
 #pragma once
 
 // Per-key colour editing state and its translation to the keyboard's lighting slotMap.
-// No Qt, no I/O. Which slot belongs to which key is NOT known yet (spike S2): until a verified
-// SlotMap exists, buildFrame reports every coloured key as unmapped and the app does not send.
+// No Qt, no I/O. The slot of a key comes from a SlotMap (the keyboard's own key table, or the 00c4 map confirmed on
+// hardware, docs/spike-2.md); a coloured key that has no slot is reported as unmapped and the frame is not sent.
 
 #include <cstddef>
 #include <cstdint>
