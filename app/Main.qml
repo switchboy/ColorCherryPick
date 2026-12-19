@@ -148,6 +148,13 @@ ApplicationWindow {
                     text: qsTr("Retry")
                     onClicked: root.controller.retry()
                 }
+                // The keyboard answered, but not with the exact reply that is expected: a risky way out, asked about first.
+                Button {
+                    objectName: "looseButton"
+                    visible: root.controller.canTryLoose
+                    text: qsTr("Loose checking…")
+                    onClicked: looseDialog.open()
+                }
             }
         }
 
@@ -543,6 +550,21 @@ ApplicationWindow {
                     elide: Text.ElideRight
                     Layout.maximumWidth: root.sp(560)
                 }
+                RowLayout {
+                    visible: root.controller.looseEcho
+                    spacing: root.s2
+                    Label {
+                        objectName: "looseNote"
+                        text: qsTr("Loose checking is on: the app cannot tell whether the keyboard understood a packet.")
+                        color: root.warningColor
+                    }
+                    Button {
+                        objectName: "strictAgainButton"
+                        flat: true
+                        text: qsTr("Strict again")
+                        onClicked: root.controller.disableLooseEcho()
+                    }
+                }
                 Label {
                     visible: root.restored
                     text: qsTr("Showing what this app last sent. The keyboard cannot be read back.")
@@ -673,6 +695,28 @@ ApplicationWindow {
             width: parent.width
             wrapMode: Text.WordWrap
             text: qsTr("The Per key tab already holds keys you painted. Editing the gradient's keys there replaces them, and this cannot be undone.")
+        }
+    }
+
+    // The risky way out when a keyboard answers differently from what is expected: always asked first.
+    Dialog {
+        id: looseDialog
+        objectName: "looseDialog"
+        title: qsTr("Accept looser answers from the keyboard?")
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        anchors.centerIn: parent
+        width: Math.min(root.width - 40, 480)
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: root.controller.enableLooseEcho()
+        Label {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("The keyboard answered, but not with the exact reply this app expects. That can mean a model with small "
+                       + "differences in its protocol. With loose checking the app sends the same packets as before but accepts "
+                       + "any answer to the right command, so it can no longer tell whether the keyboard understood them. "
+                       + "Only continue if you accept that risk. It lasts until you close the app and applies to this keyboard "
+                       + "model only.")
         }
     }
 

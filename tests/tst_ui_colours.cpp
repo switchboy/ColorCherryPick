@@ -412,6 +412,34 @@ private slots:
         emit m_controller->confirmationCancelled(); // the keyboard went away
         QTRY_VERIFY(!dialog->property("visible").toBool());
     }
+    void looseCheckingIsOfferedAfterAnUnexpectedAnswerAskedFirstAndCanBeTurnedOff() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(!m_controller->deviceName().isEmpty());
+        QObject *button = child("looseButton");
+        QObject *dialog = child("looseDialog");
+        QVERIFY(button && dialog);
+        QVERIFY(!button->property("visible").toBool()); // not offered unless something failed that way
+        m_fake.load()->setMismatchUnlessLoose(true);
+        click("applyButton");
+        QTRY_VERIFY(button->property("visible").toBool());
+        QVERIFY(!m_controller->looseEcho());
+        click("looseButton");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QMetaObject::invokeMethod(dialog, "reject"); // No: nothing changes
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!m_controller->looseEcho());
+        click("looseButton");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QMetaObject::invokeMethod(dialog, "accept"); // Yes
+        QTRY_VERIFY(m_controller->looseEcho());
+        QObject *note = child("looseNote");
+        QVERIFY(note);
+        QTRY_VERIFY(note->property("visible").toBool());
+        click("strictAgainButton");
+        QTRY_VERIFY(!m_controller->looseEcho());
+    }
     void aKeyboardChoiceAppearsOnlyWhenSeveralAreConnected() {
         auto *window = qobject_cast<QQuickWindow *>(m_root);
         window->show();

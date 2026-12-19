@@ -51,6 +51,9 @@ class KeyboardController : public QObject {
     Q_PROPERTY(QString deviceStatus READ deviceStatus NOTIFY deviceChanged) // verified / not verified / unsupported
     Q_PROPERTY(QString deviceNote READ deviceNote NOTIFY deviceChanged)
     // Every keyboard that could be controlled, as [{name, port, pid, label}], and the one the user chose ("" = the first).
+    // Loose checking of the keyboard's answers: the user's explicit, risky choice (see enableLooseEcho).
+    Q_PROPERTY(bool looseEcho READ looseEcho NOTIFY looseChanged)
+    Q_PROPERTY(bool canTryLoose READ canTryLoose NOTIFY looseChanged)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
     Q_PROPERTY(QString selectedPort READ selectedPort NOTIFY devicesChanged)
 
@@ -71,6 +74,11 @@ public:
     QString deviceName() const { return m_deviceName; }
     QString deviceStatus() const { return m_deviceStatus; }
     QString deviceNote() const { return m_deviceNote; }
+    bool looseEcho() const { return m_looseEcho; }
+    // True when the last request failed because the keyboard answered, but not as strictly expected, and loose checking is off.
+    bool canTryLoose() const {
+        return m_lastFailed.has_value() && !m_looseEcho && m_lastErrorCode == static_cast<int>(ErrorCode::ProtocolError);
+    }
     QVariantList devices() const { return m_devices; }
     QString selectedPort() const { return m_selectedPort; }
 
@@ -94,6 +102,10 @@ public:
     Q_INVOKABLE void declineUnverified();
     // Models (product ids) the user confirmed in an earlier run.
     void setConfirmedModels(const std::set<int> &pids);
+    // Switches loose checking on and sends what failed again. The UI asks the user to confirm first: it is risky. Lasts for this
+    // session and this model only.
+    Q_INVOKABLE void enableLooseEcho();
+    Q_INVOKABLE void disableLooseEcho();
     Q_INVOKABLE void reconnect();
     // Chooses which keyboard is controlled and connects to it. The chosen keyboard is never silently replaced by another one:
     // if it is unplugged, nothing is written anywhere. Ignored while a request is running.
@@ -109,6 +121,7 @@ signals:
     void canRetryChanged();
     void deviceChanged();
     void devicesChanged();
+    void looseChanged();
     void confirmationNeeded(const QString &modelName);
     void confirmationCancelled();
     void modelConfirmed(int productId); // remember it (the app stores the id)
@@ -125,10 +138,11 @@ signals:
     void requestApplyFrame(const ccp::FrameRequest &request);
     void requestProbe();
     void requestSelectDevice(const QString &port);
+    void requestLooseEcho(bool loose);
     void requestConfirmModels(const QList<int> &pids);
 
 private slots:
-    void onFinished(bool ok, bool connected, const QString &message);
+    void onFinished(bool ok, bool connected, const QString &message, int errorCode);
     void onProbed(bool connected, const QString &message);
     void onRefused(const QString &reason);
     void onConfirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
@@ -165,6 +179,9 @@ private:
     QString m_errorText;
     QString m_deviceName, m_deviceStatus, m_deviceNote;
     QVariantList m_devices;
+    bool m_looseEcho = false;
+    int m_loosePid = 0;       // the model loose checking was allowed for
+    int m_lastErrorCode = 0;  // ErrorCode of the last finished request
     QString m_selectedPort;
     int m_devicePid = 0;     // the model of the connected keyboard (0: none)
     int m_awaitingPid = 0;   // the model the waiting picture is for

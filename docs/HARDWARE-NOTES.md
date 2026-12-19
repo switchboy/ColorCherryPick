@@ -17,6 +17,8 @@ below that says "verified" means: checked by eye on that keyboard, by the author
   keyboard. A second colour in an effect packet is ignored too. See `spike-1.md`.
 
 ## Assumed, not verified
+- The strict echo check (every answer must equal the packet) is what the 00c4 does. Another model could answer slightly differently;
+  the app then says so and offers a loose, risky fallback that has never been tried on real hardware.
 - The recovery after a per-key picture fails half way (write it again up to three times, then switch the lights off) has
   only been exercised with simulated devices. Nobody makes a real keyboard fail half way on purpose.
 - Every other model in the table. The list of models, their names and which ones are tested come from cherryrgb-rs'

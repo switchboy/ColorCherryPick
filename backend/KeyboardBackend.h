@@ -76,6 +76,12 @@ public:
     // makes open() fail with DeviceNotFound: it is NEVER replaced by another keyboard. Takes effect at the next open().
     virtual void selectDevice(const std::string &port) = 0;
 
+    // How strictly the keyboard's answer to each WRITTEN packet is checked. Strict (the default): the echo must equal the packet
+    // byte for byte. Loose: the echo must be a full report on our channel with the same command byte; any other byte may differ.
+    // Loose cannot tell whether the keyboard really understood, so it is only ever switched on by the user's explicit choice.
+    // It concerns writes only: replies to read queries (the key table) are always checked strictly.
+    virtual void setLooseEcho(bool loose) = 0;
+
     // Finds and opens the keyboard. Calling it while already open succeeds and
     // changes nothing.
     virtual Status open() = 0;

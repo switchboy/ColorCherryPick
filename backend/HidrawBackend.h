@@ -31,6 +31,7 @@ public:
 
     std::vector<DeviceInfo> availableDevices() const override;
     void selectDevice(const std::string &port) override { m_selectedPort = port; }
+    void setLooseEcho(bool loose) override { m_looseEcho = loose; }
     Status open() override;
     void close() override;
     bool isOpen() const override { return m_fd >= 0; }
@@ -61,6 +62,9 @@ private:
     int m_fd = -1;
     std::optional<DeviceInfo> m_device; // set by the default opener
     std::string m_selectedPort;         // "" = the first keyboard found
+    bool m_looseEcho = false;           // see KeyboardBackend::setLooseEcho
+    // Is `echo` the answer to `sent`? Strict: identical and valid. Loose: a full report on our channel, same command.
+    bool echoMatches(const proto::Report &echo, ssize_t got, const proto::Report &sent) const;
 };
 
 } // namespace ccp

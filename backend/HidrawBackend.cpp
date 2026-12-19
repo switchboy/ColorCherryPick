@@ -131,7 +131,10 @@ void HidrawBackend::close() {
     }
 }
 
-// Throws away unsolicited reports so a stale one is not mistaken for an echo.
+// Throws away unsolicited reports so a stale one is not mistaken for an echo. This runs ONCE, before the first packet of a
+// request. Reports that arrive later (between a packet and its echo, or after an echo) are not drained: readOwnReport skips
+// the foreign ones while it waits for the echo, and a stale report on OUR channel cannot be there, because every exchange reads
+// its own echo before the next packet is sent.
 // Bounded: a device that never stops sending would otherwise keep us here forever. Whatever is left over is
 // foreign traffic that readOwnReport skips anyway.
 void HidrawBackend::drainInput() {
@@ -165,6 +168,10 @@ Status HidrawBackend::readOwnReport(proto::Report &out, ssize_t &got) {
     // The node also carries other report ids (media keys, status, key events). They can
     // arrive between our packet and its echo; skip them without looking at the contents
     // and keep waiting, against one fixed deadline, for a report on our own channel.
+    //
+    // Reading these reports away takes nothing from any other program: every open file descriptor of a hidraw node has its OWN
+    // kernel buffer, so what this process reads or discards is only this process's copy. (That is also why they can be
+    // thrown away unread: nobody else is waiting on our copy.)
     using Clock = std::chrono::steady_clock;
     const auto deadline = Clock::now() + std::chrono::milliseconds(m_options.timeoutMs);
     for (;;) {
@@ -193,6 +200,12 @@ Status HidrawBackend::readOwnReport(proto::Report &out, ssize_t &got) {
     }
 }
 
+bool HidrawBackend::echoMatches(const proto::Report &echo, ssize_t got, const proto::Report &sent) const {
+    if (got != static_cast<ssize_t>(echo.size())) return false; // a full report in both modes
+    if (m_looseEcho) return echo[0] == proto::kReportId && echo[3] == sent[3];
+    return proto::isValid(echo) && echo == sent;
+}
+
 Status HidrawBackend::exchange(const proto::Report &packet) {
     if (!writeReport(packet)) {
         const std::string why = errno != 0 ? errnoText(errno) : "short write";
@@ -204,7 +217,7 @@ Status HidrawBackend::exchange(const proto::Report &packet) {
     Status s = readOwnReport(echo, got);
     if (!s.ok()) return s; // Timeout keeps the fd open: the caller decides how to wind down
 
-    if (got != static_cast<ssize_t>(echo.size()) || !proto::isValid(echo) || echo != packet)
+    if (!echoMatches(echo, got, packet))
         return Status::failure(ErrorCode::ProtocolError,
                                "Keyboard answered with an unexpected report (sent " +
                                    headHex(packet) + ", got " + headHex(echo) + ", " +
@@ -227,7 +240,7 @@ void HidrawBackend::abortTransaction() {
         if (!readOwnReport(echo, got).ok()) {
             return;
         }
-        if (got == static_cast<ssize_t>(echo.size()) && echo == end) return;
+        if (echoMatches(echo, got, end)) return;
     }
 }
 

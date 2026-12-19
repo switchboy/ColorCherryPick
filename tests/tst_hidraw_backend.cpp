@@ -36,6 +36,8 @@ enum class Mode {
     WrongEchoAtChunk,     // echoes everything, except the 6th packet (a data chunk) gets a wrong reply
     SilentFromChunk,      // echoes the first 6 packets, then goes quiet (in the middle of the data chunks)
     FloodThenEcho,        // a backlog of foreign reports is waiting when the connection opens
+    EchoWithAChangedByte, // echoes every packet with one payload byte different (checksum still valid)
+    EchoWithAChangedCommand, // echoes with another command byte (checksum still valid)
     LateWrongEchoThenEnd, // the first packet's reply is wrong AND late; the end echo comes promptly
 };
 
@@ -134,6 +136,15 @@ class TstHidrawBackend : public QObject {
                         if (::write(deviceFd, status, sizeof(status)) < 0) break;
                         const proto::Report wrong = proto::setTrailer();
                         if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
+                        continue;
+                    }
+                    if (mode == Mode::EchoWithAChangedByte || mode == Mode::EchoWithAChangedCommand) {
+                        proto::Report changed = r;
+                        if (mode == Mode::EchoWithAChangedByte) changed[20] ^= 0x5a; else changed[3] ^= 0x40;
+                        const std::uint16_t sum = proto::computeChecksum(changed);
+                        changed[1] = static_cast<std::uint8_t>(sum & 0xff);
+                        changed[2] = static_cast<std::uint8_t>(sum >> 8);
+                        if (::write(deviceFd, changed.data(), changed.size()) < 0) break;
                         continue;
                     }
                     if (mode == Mode::SilentFromChunk && count > 6) continue;
@@ -399,6 +410,45 @@ private slots:
         QVERIFY(b.open().ok());
         const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
         QVERIFY2(s.ok(), s.message().c_str());
+    }
+    // ---- strict by default, loose on request (the user's explicit, risky choice) ----------------------
+    void anEchoThatDiffersInOneByteIsRefusedByDefault() {
+        m_mode = Mode::EchoWithAChangedByte;
+        HidrawBackend b(options());
+        QVERIFY(b.open().ok());
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+    }
+    void looseEchoAcceptsAnAnswerThatDiffersInAPayloadByte() {
+        m_mode = Mode::EchoWithAChangedByte;
+        HidrawBackend b(options());
+        b.setLooseEcho(true);
+        QVERIFY(b.open().ok());
+        const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
+        QVERIFY2(s.ok(), s.message().c_str());
+        std::lock_guard<std::mutex> lock(m_device->mutex);
+        QCOMPARE(m_device->received.size(), std::size_t(4)); // the same four packets as ever: loose changes only what is accepted
+    }
+    void looseEchoStillRequiresTheSameCommand() {
+        m_mode = Mode::EchoWithAChangedCommand;
+        HidrawBackend b(options());
+        b.setLooseEcho(true);
+        QVERIFY(b.open().ok());
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+    }
+    void looseEchoStillRequiresAFullReportOnOurChannel() {
+        m_mode = Mode::ShortEcho;
+        HidrawBackend b(options());
+        b.setLooseEcho(true);
+        QVERIFY(b.open().ok());
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+    }
+    void looseEchoIsAboutWritesNotAboutTheKeyTable() {
+        m_mode = Mode::KeyTableBadChecksum; // a reply the app must not believe, however the user set the echo check
+        HidrawBackend b(options());
+        b.setLooseEcho(true);
+        QVERIFY(b.open().ok());
+        KeyTable table;
+        QCOMPARE(b.readKeyTable(table).code(), ErrorCode::ProtocolError);
     }
     void aStreamOfUnsolicitedReportsBeforeTheFirstPacketDoesNotStallTheStart() {
         m_mode = Mode::FloodThenEcho;

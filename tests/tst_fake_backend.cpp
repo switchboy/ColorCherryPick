@@ -119,6 +119,16 @@ private slots:
         QVERIFY(b.open().ok());
         QCOMPARE(b.device()->productId, std::uint16_t(0x00C4)); // the first
     }
+    void aFakeThatMismatchesUnlessLooseFailsLikeAStrictCheckWouldAndLooseLetsItThrough() {
+        FakeBackend b;
+        b.setMismatchUnlessLoose(true);
+        QVERIFY(b.open().ok());
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QVERIFY(b.isOpen()); // a backend never closes itself
+        b.setLooseEcho(true);
+        QVERIFY(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).ok());
+        QCOMPARE(b.applied().size(), std::size_t(1));
+    }
     void missingDeviceFailsOpen() {
         FakeBackend b;
         b.setDevicePresent(false);

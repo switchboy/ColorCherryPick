@@ -631,6 +631,63 @@ private slots:
         QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1));
         QCOMPARE(askedU.count(), 0);
     }
+    // ---- strict by default; loose checking is the user's explicit, risky choice ---------------------------
+    void anUnexpectedAnswerOffersLooseCheckingButOtherFailuresDoNot() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->failNextApply(ErrorCode::ProtocolError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.problem());
+        QVERIFY(c.canTryLoose());
+        QVERIFY(!c.looseEcho()); // never on by itself
+        QTRY_VERIFY(!c.busy());
+        m_fake.load()->failNextApply(ErrorCode::IoError);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.canTryLoose()); // a broken connection is not an echo problem
+    }
+    void enablingLooseCheckingRetriesWhatFailedAndSaysItIsOn() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->setMismatchUnlessLoose(true); // a keyboard whose echo is not byte for byte what was sent
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.canTryLoose());
+        QVERIFY(m_fake.load()->applied().empty());
+        QSignalSpy changed(&c, &KeyboardController::looseChanged);
+        c.enableLooseEcho();
+        QVERIFY(c.looseEcho());
+        QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1)); // the failed request went out again
+        QTRY_VERIFY(!c.problem());
+        QVERIFY(!c.canTryLoose());
+        QVERIFY(changed.count() >= 1);
+    }
+    void switchingBackToStrictAppliesAgain() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->setMismatchUnlessLoose(true);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.canTryLoose());
+        c.enableLooseEcho();
+        QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1));
+        QTRY_VERIFY(!c.busy());
+        c.disableLooseEcho();
+        QVERIFY(!c.looseEcho());
+        c.apply(Qt::green, 2);
+        QTRY_VERIFY(c.problem()); // strict again: the mismatch is refused
+        QCOMPARE(m_fake.load()->applied().size(), std::size_t(1));
+    }
+    void looseCheckingBelongsToTheModelItWasAllowedFor() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->setMismatchUnlessLoose(true);
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(c.canTryLoose());
+        c.enableLooseEcho();
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.looseEcho());
+        m_fake.load()->setDevice({0x046a, 0x00B7}); // another model appears
+        c.reconnect();
+        QTRY_VERIFY(!c.looseEcho()); // it does not inherit the risky setting
+    }
     // ---- more than one keyboard ------------------------------------------------------------------------
     void oneKeyboardIsListedAndNoChoiceIsNeeded() {
         KeyboardController c(factory(), 0);

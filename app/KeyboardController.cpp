@@ -31,7 +31,7 @@ public slots:
         if (s.ok()) announceDevice();
         else { m_layoutPid = -1; m_tableOk = false; }
         listDevices();
-        emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
+        emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()), static_cast<int>(s.code()));
     }
 
     // The user chose a keyboard: start over with that one. Everything learned about the previous connection is dropped.
@@ -52,7 +52,7 @@ public slots:
             if (refuse()) return;
             s = closeIfFailed(m_backend->applyEffect(effect));
         }
-        emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
+        emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()), static_cast<int>(s.code()));
     }
 
     void applyFrame(const ccp::FrameRequest &request) {
@@ -76,7 +76,7 @@ public slots:
             if (frameAttempt(request, s) == Attempt::Held) return;
         }
         if (!s.ok() && s.code() == ErrorCode::PartialFrame) s = switchLightsOff(retries, s);
-        emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
+        emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()), static_cast<int>(s.code()));
     }
 
     // Re-opens the device node. Sends nothing to the keyboard; a failed open
@@ -94,10 +94,15 @@ public slots:
         emit probed(m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
+    // The user's explicit, risky choice (KeyboardBackend::setLooseEcho). Takes effect with the next packet.
+    void setLooseEcho(bool loose) {
+        if (m_backend) m_backend->setLooseEcho(loose);
+    }
+
     void shutdown() { m_backend.reset(); }
 
 signals:
-    void finished(bool ok, bool connected, const QString &message);
+    void finished(bool ok, bool connected, const QString &message, int errorCode);
     void probed(bool connected, const QString &message);
     void refused(const QString &reason);          // the model is not one we may write to: nothing was sent
     void deviceSeen(int vendorId, int productId);
@@ -246,7 +251,7 @@ private:
     }
 
     static inline const QString kNoBackend = QStringLiteral("No keyboard backend available");
-    void fail() { emit finished(false, false, kNoBackend); }
+    void fail() { emit finished(false, false, kNoBackend, static_cast<int>(ErrorCode::NotConnected)); }
 
     KeyboardController::BackendFactory m_factory;
     std::unique_ptr<KeyboardBackend> m_backend;
@@ -271,6 +276,7 @@ KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalM
     connect(this, &KeyboardController::requestApplyFrame, m_worker, &BackendWorker::applyFrame);
     connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
     connect(this, &KeyboardController::requestSelectDevice, m_worker, &BackendWorker::selectDevice);
+    connect(this, &KeyboardController::requestLooseEcho, m_worker, &BackendWorker::setLooseEcho);
     connect(m_worker, &BackendWorker::devicesSeen, this, &KeyboardController::onDevicesSeen);
     connect(this, &KeyboardController::requestConfirmModels, m_worker, &BackendWorker::confirmModels);
     connect(m_worker, &BackendWorker::confirmationRequested, this, &KeyboardController::onConfirmationRequested);
@@ -431,8 +437,30 @@ void KeyboardController::cancelConfirmation() {
 
 void KeyboardController::setLastFailed(const std::optional<Request> &request) {
     const bool before = canRetry();
+    const bool looseBefore = canTryLoose();
     m_lastFailed = request;
     if (before != canRetry()) emit canRetryChanged();
+    if (looseBefore != canTryLoose()) emit looseChanged();
+}
+
+// Strict checking is the default: the keyboard's answer to every packet must equal the packet. When a keyboard answers, but
+// not like that, the user can choose to accept looser answers. That is risky (the app can then no longer tell whether the
+// keyboard understood a packet), so it is never automatic, never saved, and belongs to the one model it was allowed for.
+void KeyboardController::enableLooseEcho() {
+    if (m_looseEcho) return;
+    m_looseEcho = true;
+    m_loosePid = m_devicePid;
+    emit requestLooseEcho(true);
+    emit looseChanged();
+    retry(); // send what failed again, now with the looser check
+}
+
+void KeyboardController::disableLooseEcho() {
+    if (!m_looseEcho) return;
+    m_looseEcho = false;
+    m_loosePid = 0;
+    emit requestLooseEcho(false);
+    emit looseChanged();
 }
 
 void KeyboardController::retry() {
@@ -471,6 +499,7 @@ void KeyboardController::onDeviceSeen(int vendorId, int productId) {
     if (m_lastSeenPid != 0 && m_lastSeenPid != productId) setLastFailed(std::nullopt);
     m_lastSeenPid = productId;
     m_devicePid = productId;
+    if (m_looseEcho && productId != m_loosePid) disableLooseEcho(); // another model does not inherit a risky setting
     const DeviceDescription d = describeDevice(static_cast<std::uint16_t>(productId));
     const QString name = QString::fromStdString(d.name), status = QString::fromStdString(d.status),
                   note = QString::fromStdString(d.note);
@@ -515,7 +544,8 @@ void KeyboardController::onRefused(const QString &reason) {
     finishRequest();
 }
 
-void KeyboardController::onFinished(bool ok, bool connected, const QString &message) {
+void KeyboardController::onFinished(bool ok, bool connected, const QString &message, int errorCode) {
+    m_lastErrorCode = ok ? static_cast<int>(ErrorCode::Ok) : errorCode;
     // A finished write either succeeded (nothing to retry) or failed (remember it, so Retry
     // can send exactly the same thing). A plain Reconnect has no effect attached.
     if (m_inFlight) {

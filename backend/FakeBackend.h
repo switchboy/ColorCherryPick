@@ -22,6 +22,9 @@ public:
         std::lock_guard<std::mutex> l(m_mutex);
         return m_available.empty() ? std::vector<DeviceInfo>{m_device} : m_available;
     }
+    void setLooseEcho(bool loose) override { std::lock_guard<std::mutex> l(m_mutex); m_looseEcho = loose; }
+    // A keyboard whose echo is not byte for byte what was sent: every write fails with ProtocolError unless loose echo is on.
+    void setMismatchUnlessLoose(bool on) { std::lock_guard<std::mutex> l(m_mutex); m_mismatchUnlessLoose = on; }
     void selectDevice(const std::string &port) override { std::lock_guard<std::mutex> l(m_mutex); m_selectedPort = port; }
     // Several keyboards: open() opens the selected one (or the first).
     void setAvailableDevices(std::vector<DeviceInfo> devices) { std::lock_guard<std::mutex> l(m_mutex); m_available = std::move(devices); }
@@ -65,6 +68,8 @@ private:
     mutable std::mutex m_mutex; // guards everything below except m_open and m_present
     bool m_open = false;       // worker thread only
     bool m_deviceKnown = true;
+    bool m_looseEcho = false;
+    bool m_mismatchUnlessLoose = false;
     std::vector<DeviceInfo> m_available; // empty: just m_device
     std::string m_selectedPort;
     int m_frameFailures = 0;

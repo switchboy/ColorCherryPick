@@ -47,6 +47,8 @@ Status FakeBackend::applyEffect(const proto::Effect &effect) {
     if (m_failEffects) {
         return Status::failure(ErrorCode::IoError, "fake: injected effect failure");
     }
+    if (m_mismatchUnlessLoose && !m_looseEcho)
+        return Status::failure(ErrorCode::ProtocolError, "fake: the echo differs from what was sent");
     m_applied.push_back(effect);
     return Status::success();
 }
@@ -56,6 +58,8 @@ Status FakeBackend::applyFrame(const proto::Frame &frame, proto::Brightness brig
     std::function<void(FakeBackend &)> hook;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_mismatchUnlessLoose && !m_looseEcho)
+            return Status::failure(ErrorCode::ProtocolError, "fake: the echo differs from what was sent");
         if (m_frameFailures > 0) {
             --m_frameFailures;
             hook = m_onFrameFailure;
