@@ -5,7 +5,7 @@
 
 #include "app/KeyboardController.h"
 #include "app/PerKeyEditor.h"
-#include "backend/FakeBackend.h"
+#include "tests/support/FakeBackend.h"
 #include "tests/Capture00c4.h"
 
 using namespace ccp;

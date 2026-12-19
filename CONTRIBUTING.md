@@ -7,7 +7,8 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 Qt 6.5+ with Core, Gui, Network, Qml, Quick, QuickControls2 and Test; CMake 3.21+; a C++17 compiler. `qqc2-desktop-style`
-gives the native KDE look. `ctest` never touches a keyboard; `--fake-backend` runs the UI without one.
+gives the native KDE look. `ctest` never touches a keyboard. To try the UI without one, or to take screenshots, use the test harness
+(`build/tests/ccp-ui-harness --fake-backend --no-state`, see its `--help`); the shipped program has no test flags.
 
 ## Ground rules (they exist to keep a keyboard safe)
 - Tests first. A fix comes with a test that fails without it.

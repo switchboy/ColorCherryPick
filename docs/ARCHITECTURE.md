@@ -7,9 +7,10 @@ not been checked on real hardware see [HARDWARE-NOTES.md](HARDWARE-NOTES.md).
 ## Layers
 ```
 core/      no Qt, no I/O      protocol, key table, layout and colour maths, the model table
-backend/   no Qt              KeyboardBackend interface, HidrawBackend (the kernel's hidraw node), FakeBackend
+backend/   no Qt              KeyboardBackend interface, HidrawBackend (the kernel's hidraw node)
 app/       Qt + QML           controller (worker thread), editors, preview, state, model files, the QML window
 tools/                        ccp-gen-udev-rule: prints the udev rule from the model table
+tests/                        the tests, plus tests/support (FakeBackend) and tests/harness (ccp-ui-harness: the window with a fake keyboard)
 ```
 Dependencies point one way: `app` -> `backend` -> `core`. Tests link the layer they test (`tests/`).
 
@@ -25,10 +26,11 @@ Dependencies point one way: `app` -> `backend` -> `core`. Tests link the layer t
 ### backend/
 - `KeyboardBackend`: a small blocking interface (`open`, `close`, `applyEffect`, `applyFrame`, `readKeyTable`, `device`). A backend
   never closes itself: after any failed call the caller closes it and opens again (the worker does).
-- `HidrawBackend`: finds the node (vendor page 0xFF1C, a report id 4 of 8 bits x 63 as Output and Input), can list every
+- `HidrawBackend` (three files: opening, one packet and its echo, whole sequences): finds the node (vendor page 0xFF1C, a report id 4 of 8 bits x 63 as Output and Input), can list every
   keyboard and open the one the user chose (identified by its physical USB port), checks the opened fd is still that device, writes a
   packet and waits for its echo, skipping reports of other ids without looking at them.
-- `FakeBackend`: in memory, thread safe, for tests and `--fake-backend`.
+- Not here: the in-memory `FakeBackend` lives in `tests/support`. The shipped program contains no fake keyboard and takes no test
+  flags (`--help` and `--version` only); the UI harness (`tests/harness`) has the flags and is not installed.
 
 ### app/
 - `KeyboardController`: owns one worker thread. The backend lives and dies on that thread; the GUI thread talks to it

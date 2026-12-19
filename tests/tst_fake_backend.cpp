@@ -1,6 +1,6 @@
 #include <QtTest>
 
-#include "backend/FakeBackend.h"
+#include "tests/support/FakeBackend.h"
 #include "tests/StaticHelpers.h"
 #include "tests/Capture00c4.h"
 #include "tests/BackendContract.h"

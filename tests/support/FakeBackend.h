@@ -79,8 +79,8 @@ inline Rule answerReads(std::vector<std::optional<KeyTable>> tables) {
 
 } // namespace fake
 
-// In-memory backend for tests. It lives with the tests (tests/support), not in the shipped library. Behaviour that goes wrong
-// is scripted: script({...}) says which call of which operation fails or answers how.
+// In-memory backend for tests and the UI test harness. It lives with the tests (tests/support): the shipped app and library
+// contain no fake. Behaviour that goes wrong is scripted: script({...}) says which call of which operation fails or answers how.
 class FakeBackend : public KeyboardBackend {
 public:
     struct AppliedFrame {

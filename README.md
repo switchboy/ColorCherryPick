@@ -18,7 +18,7 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/app/colorcherrypick                  # real keyboard
-./build/app/colorcherrypick --fake-backend   # no hardware, UI only
+./build/tests/ccp-ui-harness --fake-backend   # no hardware, UI only (a development tool, not installed)
 ```
 
 ## Install

@@ -6,40 +6,22 @@ add_library(ccp_appcore STATIC KeyboardController.cpp EffectCatalog.cpp PreviewA
 target_include_directories(ccp_appcore PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(ccp_appcore PUBLIC ccp_backend Qt6::Core Qt6::Gui Qt6::Network)
 
-qt_add_executable(colorcherrypick main.cpp)
-
-qt_add_qml_module(colorcherrypick
+# The window itself (QML) as a library of its own, so that the shipped program and the test harness load the very same module.
+qt_add_library(ccp_ui STATIC)
+qt_add_qml_module(ccp_ui
   URI ColorCherryPick
   VERSION 1.0
   QML_FILES Main.qml ColorPicker.qml KeyboardPreview.qml GradientBar.qml
 )
 
-target_compile_definitions(colorcherrypick PRIVATE CCP_VERSION="${PROJECT_VERSION}")
-target_link_libraries(colorcherrypick PRIVATE
-  ccp_appcore Qt6::Quick Qt6::QuickControls2)
+# Everything the program does after its command line is understood (see AppRunner.h).
+add_library(ccp_apprunner STATIC AppRunner.cpp)
+target_compile_definitions(ccp_apprunner PRIVATE CCP_VERSION="${PROJECT_VERSION}")
+target_link_libraries(ccp_apprunner PUBLIC ccp_appcore Qt6::Quick Qt6::QuickControls2)
 
-if(CCP_BUILD_TESTS)
-  # Headless: loads the whole UI against the fake backend and exits.
-  # One launch per effect so a QML error in any mode's controls fails the build.
-  # Keep the range in step with selectableModes() (tests/tst_mode_info.cpp asserts the count, 10).
-  foreach(index RANGE 0 9)
-    add_test(NAME app_smoke_mode_${index}
-      COMMAND colorcherrypick --fake-backend --no-state --smoke-test --mode ${index})
-    set_tests_properties(app_smoke_mode_${index} PROPERTIES
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
-      TIMEOUT 30)
-  endforeach()
-  add_test(NAME app_smoke_gradient
-    COMMAND colorcherrypick --fake-backend --no-state --smoke-test --gradient)
-  set_tests_properties(app_smoke_gradient PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
-    TIMEOUT 30)
-  add_test(NAME app_smoke_per_key
-    COMMAND colorcherrypick --fake-backend --no-state --smoke-test --per-key)
-  set_tests_properties(app_smoke_per_key PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
-    TIMEOUT 30)
-endif()
+# The shipped program: the real keyboard and nothing else. No test flags, no fake keyboard.
+qt_add_executable(colorcherrypick main.cpp)
+target_link_libraries(colorcherrypick PRIVATE ccp_apprunner ccp_backend ccp_ui ccp_uiplugin)
 
 include(GNUInstallDirs)
 install(TARGETS colorcherrypick RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

@@ -14,7 +14,7 @@
 #include "app/PerKeyEditor.h"
 #include "app/PreviewAnimator.h"
 #include "core/KeySlots.h"
-#include "backend/FakeBackend.h"
+#include "tests/support/FakeBackend.h"
 
 using namespace ccp;
 

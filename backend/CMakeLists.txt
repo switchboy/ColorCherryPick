@@ -1,5 +1,4 @@
 add_library(ccp_backend STATIC
-  FakeBackend.cpp
   HidDescriptor.cpp
   HidrawDiscovery.cpp
   HidrawBackend.cpp
