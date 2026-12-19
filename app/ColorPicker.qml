@@ -117,13 +117,15 @@ ColumnLayout {
         Label { text: qsTr("Hex") }
         TextField {
             id: hexField
+            objectName: "hexField"
             Layout.fillWidth: true
             text: root.value.toString()
-            maximumLength: 7
-            validator: RegularExpressionValidator { regularExpression: /^#?[0-9a-fA-F]{6}$/ }
+            maximumLength: 24   // room for spaces around a pasted value
+            validator: RegularExpressionValidator { regularExpression: /^\s*#?[0-9a-fA-F]{6}\s*$/ }
             onEditingFinished: {
-                if (acceptableInput)
-                    root.setColor(Qt.color(text.startsWith("#") ? text : "#" + text))
+                const typed = text.trim()
+                if (/^#?[0-9a-fA-F]{6}$/.test(typed))
+                    root.setColor(Qt.color(typed.startsWith("#") ? typed : "#" + typed))
                 text = Qt.binding(() => root.value.toString())
             }
         }

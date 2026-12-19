@@ -1,8 +1,11 @@
 #pragma once
 
 #include <QLocalServer>
+#include <QLockFile>
 #include <QObject>
 #include <QString>
+
+#include <memory>
 
 namespace ccp {
 
@@ -25,6 +28,7 @@ signals:
 private:
     QString m_path;
     QLocalServer m_server;
+    std::unique_ptr<QLockFile> m_lock; // held for the lifetime of the first instance
 };
 
 } // namespace ccp

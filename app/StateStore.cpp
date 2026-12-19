@@ -15,6 +15,7 @@
 namespace ccp {
 
 namespace {
+constexpr qint64 kMaxStateBytes = 1 << 20; // 1 MB
 
 constexpr int kVersion = 1;
 
@@ -33,8 +34,9 @@ proto::Brightness brightness(const QJsonValue &v, proto::Brightness fallback) {
 QJsonObject readObject(const QString &path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return {};
+    if (f.size() > kMaxStateBytes) return {}; // a state file is a few KB: anything bigger is not ours
     QJsonParseError err;
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+    const QJsonDocument doc = QJsonDocument::fromJson(f.read(kMaxStateBytes), &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) return {};
     const QJsonObject obj = doc.object();
     return obj.value("version").toInt(-1) == kVersion ? obj : QJsonObject{};
@@ -66,14 +68,18 @@ SavedState StateStore::load() const {
         FrameRequest request;
         request.brightness = brightness(k.value("brightness"), proto::Brightness::High);
         const QJsonObject litSlots = k.value("slots").toObject(); // not named "slots": a Qt keyword macro
+        int accepted = 0;
         for (auto it = litSlots.begin(); it != litSlots.end(); ++it) {
             bool ok = false;
             const int slot = it.key().toInt(&ok);
             const auto c = color(it.value());
             if (!ok || slot < 0 || slot >= static_cast<int>(proto::kKeySlots) || !c) continue;
             request.frame[static_cast<std::size_t>(slot)] = *c;
+            ++accepted;
         }
-        state.frame = request;
+        // An empty slot list is a real picture (everything dark, applied on purpose). A list whose every entry was
+        // rejected is damage: it must not turn into an all-dark picture the app would start on.
+        if (litSlots.isEmpty() || accepted > 0) state.frame = request;
     }
 
     // Only name a kind we actually have data for.

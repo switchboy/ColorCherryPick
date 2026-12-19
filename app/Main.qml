@@ -40,6 +40,10 @@ ApplicationWindow {
         else if (perKey) { if (editingBase) baseColor = c; else brushColor = c }
         else effectColor = c
     }
+    function editGradientKeys() {
+        root.editor.copyFrom(root.gradient.result)
+        modeTabs.currentIndex = 1
+    }
     onPerKeyChanged: picker.setColor(activeColor())
     onGradientTabChanged: picker.setColor(activeColor())
     onEditingBaseChanged: picker.setColor(activeColor())
@@ -337,10 +341,8 @@ ApplicationWindow {
                     visible: root.gradientTab
                     Layout.fillWidth: true
                     text: qsTr("Edit these keys on the Per key tab")
-                    onClicked: {
-                        root.editor.copyFrom(root.gradient.result)
-                        modeTabs.currentIndex = 1
-                    }
+                    // Replacing keys the user painted by hand is asked first: there is no undo.
+                    onClicked: root.editor.hasPaint ? replaceDialog.open() : root.editGradientKeys()
                 }
                 Label {
                     Layout.fillWidth: true
@@ -472,6 +474,22 @@ ApplicationWindow {
         height: 32
         running: root.controller.busy
         visible: running
+    }
+
+    Dialog {
+        id: replaceDialog
+        objectName: "replaceDialog"
+        title: qsTr("Replace the keys you painted?")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 40, 420)
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: root.editGradientKeys()
+        Label {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("The Per key tab already holds keys you painted. Editing the gradient's keys there replaces them, and this cannot be undone.")
+        }
     }
 
     // The first per-key picture on a model nobody has verified asks once (docs/MULTI-MODEL-PROPOSAL.md).

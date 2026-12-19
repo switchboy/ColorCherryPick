@@ -20,6 +20,7 @@ class PerKeyEditor : public QObject {
     Q_PROPERTY(QVariantList colors READ colors NOTIFY colorsChanged)  // as displayed (brightness applied)
     Q_PROPERTY(int brightness READ brightness WRITE setBrightness NOTIFY brightnessChanged)
     Q_PROPERTY(bool canApply READ canApply NOTIFY colorsChanged)
+    Q_PROPERTY(bool hasPaint READ hasPaint NOTIFY colorsChanged) // any key has a colour
     Q_PROPERTY(QString applyBlockedReason READ applyBlockedReason NOTIFY colorsChanged)
 
 public:
@@ -31,6 +32,7 @@ public:
     int brightness() const { return static_cast<int>(m_brightness); }
     bool canApply() const { return frameResult().unmapped.empty(); }
     QString applyBlockedReason() const;
+    bool hasPaint() const { return m_colors.anyLit(); }
 
     // What would be sent: the 126-slot frame and the brightness.
     FrameResult frameResult() const { return m_layout ? buildFrame(m_colors, *m_layout) : buildFrame(m_colors, m_slots); }
@@ -69,6 +71,8 @@ private:
     std::optional<DrawnLayout> m_layout;
     proto::Brightness m_brightness = proto::Brightness::High;
     QVariantList m_display;
+    std::vector<Rgb> m_lastColors;           // what the last announcement was about
+    std::optional<proto::Frame> m_restored;  // a restored picture the user has not touched yet: placed again by setLayout
 };
 
 } // namespace ccp

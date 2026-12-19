@@ -46,6 +46,7 @@ signals:
 
 private:
     DrawnLayout m_layout = fallbackLayout();
+    QVariantList m_stopsCache, m_barCache; // rebuilt by recompute()
     void recompute();
 
     Gradient m_gradient;

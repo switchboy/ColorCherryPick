@@ -28,6 +28,11 @@ public:
     std::size_t size() const { return m_colors.size(); }
     const Rgb &at(std::size_t index) const { return m_colors.at(index); }
     const std::vector<Rgb> &colors() const { return m_colors; }
+    bool anyLit() const {
+        for (const Rgb &c : m_colors)
+            if (!(c == Rgb{})) return true;
+        return false;
+    }
 
     void set(std::size_t index, Rgb color); // out of range: ignored
     void fill(Rgb color);
@@ -39,7 +44,7 @@ private:
     std::vector<Rgb> m_colors;
 };
 
-// HID usage id -> lighting slot (0 .. kKeySlots-1). Filled from the keyboard's own key table once verified.
+// HID usage id -> lighting slot (0 .. kKeySlots-1). Filled from the keyboard's own key table (core/KeyTable.h).
 using SlotMap = std::unordered_map<std::uint8_t, std::size_t>;
 
 struct FrameResult {

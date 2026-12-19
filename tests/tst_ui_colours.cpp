@@ -274,6 +274,40 @@ private slots:
         QTRY_VERIFY(m_root->property("perKey").toBool());
         for (int i : {0, 10, 60}) QCOMPARE(m_editor->colors().at(i), m_gradient->result()->colors().at(i));
     }
+    void editKeysAsksBeforeReplacingWhatWasPaintedByHand() {
+        selectTab(1);
+        QTRY_VERIFY(m_root->property("perKey").toBool());
+        m_editor->setBrightness(4);
+        pressKey(7, Qt::LeftButton); // the user painted a key
+        const QColor painted = shownKey(7);
+        QVERIFY(painted != QColor(0, 0, 0));
+        selectTab(2);
+        QTRY_VERIFY(m_root->property("gradientTab").toBool());
+        QObject *dialog = child("replaceDialog");
+        QVERIFY(dialog);
+        click("editKeys");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(m_root->property("gradientTab").toBool());     // still on the gradient tab
+        QCOMPARE(shownKey(7), painted);                        // nothing replaced yet
+        QMetaObject::invokeMethod(dialog, "reject");           // No
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(shownKey(7), painted);
+        QVERIFY(m_root->property("gradientTab").toBool());
+        click("editKeys");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QMetaObject::invokeMethod(dialog, "accept");           // Yes
+        QTRY_VERIFY(m_root->property("perKey").toBool());
+        QVERIFY(shownKey(7) != painted);                       // now it is the gradient
+    }
+    void theHexFieldAcceptsPastedTextWithSpaces() {
+        selectTab(1);
+        QTRY_VERIFY(m_root->property("perKey").toBool());
+        QObject *field = child("hexField");
+        QVERIFY(field);
+        field->setProperty("text", "  #1a2b3c \n");
+        QMetaObject::invokeMethod(field, "editingFinished");
+        QCOMPARE(colorProp(child("picker"), "value").name(), QString("#1a2b3c"));
+    }
     void theGradientTabNeverTouchesThePerKeyPicture() {
         selectTab(1);
         QTRY_VERIFY(m_root->property("perKey").toBool());

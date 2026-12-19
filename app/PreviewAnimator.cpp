@@ -125,6 +125,7 @@ void PreviewAnimator::runDemo() {
 void PreviewAnimator::press(int index) {
     const auto &keys = previewKeys();
     if (index < 0 || static_cast<std::size_t>(index) >= keys.size()) return;
+    if (!m_visibleFlags[static_cast<std::size_t>(index)]) return; // a key this keyboard does not have
     const PreviewKey &k = keys[static_cast<std::size_t>(index)];
     m_presses.push_back({k.x, k.y, now()});
     if (m_presses.size() > 32) m_presses.erase(m_presses.begin());

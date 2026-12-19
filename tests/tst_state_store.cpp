@@ -34,6 +34,33 @@ private slots:
     void initTestCase() { QVERIFY(m_dir.isValid()); }
     void init() { QDir(m_dir.path()).removeRecursively(); QDir().mkpath(m_dir.path()); }
 
+    void anOversizedFileIsIgnoredNotReadWhole() {
+        QFile f(path());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"version\":1,\"lastKind\":\"effect\",\"pad\":\"");
+        f.write(QByteArray(3 * 1024 * 1024, 'a'));
+        f.write("\"}");
+        f.close();
+        const SavedState s = StateStore(path()).load();
+        QVERIFY(!s.effect.has_value());
+        QVERIFY(!s.frame.has_value());
+    }
+    void aPictureWhoseEverySlotIsRejectedIsNotARestorablePicture() {
+        QFile f(path());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"version\":1,\"lastKind\":\"perkey\",\"perKey\":{\"brightness\":3,\"slots\":{\"999\":\"#ff0000\",\"x\":\"#00ff00\",\"5\":\"nonsense\"}}}");
+        f.close();
+        const SavedState s = StateStore(path()).load();
+        QVERIFY(!s.frame.has_value());
+        QVERIFY(s.lastKind.isEmpty());
+    }
+    void anAllDarkPictureTheUserAppliedIsStillRestored() {
+        FrameRequest dark; // "Clear all keys", then Apply
+        dark.brightness = proto::Brightness::High;
+        QVERIFY(StateStore(path()).saveFrame(dark));
+        const SavedState s = StateStore(path()).load();
+        QVERIFY(s.frame.has_value());
+    }
     void missingFileGivesNothing() {
         const SavedState s = StateStore(path()).load();
         QVERIFY(!s.effect.has_value());

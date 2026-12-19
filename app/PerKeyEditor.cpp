@@ -31,6 +31,10 @@ QString PerKeyEditor::applyBlockedReason() const {
 
 void PerKeyEditor::setLayout(const DrawnLayout &layout) {
     m_layout = layout;
+    // A picture restored from the saved state before the keyboard's layout was known was placed with the 00c4 map.
+    // Place it again with the real one, as long as the user has not started editing it.
+    if (m_restored) m_colors = keyColorsFromFrame(*m_restored, layout);
+    refresh();
     emit colorsChanged(); // canApply and the blocked reason depend on the visible keys
 }
 
@@ -43,6 +47,7 @@ void PerKeyEditor::setBrightness(int brightness) {
 }
 
 void PerKeyEditor::paint(int index, const QColor &color) {
+    m_restored.reset(); // the user is editing: what was restored is no longer the picture
     if (index < 0 || static_cast<std::size_t>(index) >= m_colors.size()) return;
     const Rgb rgb = toRgb(color);
     if (m_colors.at(static_cast<std::size_t>(index)) == rgb) return;
@@ -51,26 +56,31 @@ void PerKeyEditor::paint(int index, const QColor &color) {
 }
 
 void PerKeyEditor::fill(const QColor &color) {
+    m_restored.reset(); // the user is editing: what was restored is no longer the picture
     m_colors.fill(toRgb(color));
     refresh();
 }
 
 void PerKeyEditor::clear() {
+    m_restored.reset(); // the user is editing: what was restored is no longer the picture
     m_colors.clear();
     refresh();
 }
 
 void PerKeyEditor::paintWasd(const QColor &color) {
+    m_restored.reset(); // the user is editing: what was restored is no longer the picture
     m_colors.paint(kWasdKeys, toRgb(color));
     refresh();
 }
 
 void PerKeyEditor::paintArrows(const QColor &color) {
+    m_restored.reset(); // the user is editing: what was restored is no longer the picture
     m_colors.paint(kArrowKeys, toRgb(color));
     refresh();
 }
 
 void PerKeyEditor::setColors(const KeyColors &colors) {
+    m_restored.reset(); // the user is editing: what was restored is no longer the picture
     m_colors = colors;
     refresh();
 }
@@ -81,6 +91,7 @@ void PerKeyEditor::copyFrom(PerKeyEditor *other) {
 
 void PerKeyEditor::restore(const proto::Frame &frame, proto::Brightness brightness) {
     m_colors = m_layout ? keyColorsFromFrame(frame, *m_layout) : keyColorsFromFrame(frame, m_slots);
+    m_restored = frame; // remembered until the user edits, so the real layout can place it again
     setBrightness(static_cast<int>(brightness));
     refresh();
 }
@@ -93,8 +104,11 @@ void PerKeyEditor::refresh() {
     display.reserve(static_cast<qsizetype>(m_colors.size()));
     for (const Rgb &c : m_colors.colors())
         display.append(QColor::fromRgbF(c.r / 255.0 * factor, c.g / 255.0 * factor, c.b / 255.0 * factor));
-    if (display == m_display) return;
+    // Announce when the colours changed, not only when the shown ones did: at brightness Off everything shown is black,
+    // yet canApply and the blocked reason still depend on what was painted.
+    if (display == m_display && m_colors.colors() == m_lastColors) return;
     m_display = display;
+    m_lastColors = m_colors.colors();
     emit colorsChanged();
 }
 

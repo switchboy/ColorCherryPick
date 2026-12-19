@@ -21,6 +21,20 @@ private slots:
         QCOMPARE(a.visibleKeys().at(1).toBool(), true);
         QCOMPARE(a.colors().at(0).value<QColor>(), QColor::fromRgbF(0, 0, 0));
     }
+    void aPressOnAKeyTheKeyboardDoesNotHaveIsIgnored() {
+        PreviewAnimator a(33, 100000, 100000); // no automatic demo press
+        a.setMode(int(proto::Mode::SingleKey));
+        DrawnLayout l = fallbackLayout();
+        const std::size_t w = *previewKeyIndexByHid(0x1A);
+        l.visible[w] = false;
+        a.setLayout(l);
+        a.press(static_cast<int>(w));
+        for (const QVariant &c : a.colors()) QCOMPARE(c.value<QColor>(), QColor::fromRgbF(0, 0, 0)); // nothing lit
+        a.press(static_cast<int>(*previewKeyIndexByHid(0x04))); // a key it has
+        bool anyLit = false;
+        for (const QVariant &c : a.colors()) anyLit = anyLit || c.value<QColor>() != QColor::fromRgbF(0, 0, 0);
+        QVERIFY(anyLit);
+    }
     void exposesOneColourPerKey() {
         PreviewAnimator a;
         QCOMPARE(a.keys().size(), int(previewKeys().size()));

@@ -15,24 +15,11 @@ constexpr int kBarSamples = 96;
 
 GradientEditor::GradientEditor(QObject *parent) : QObject(parent), m_result(this) { recompute(); }
 
-QVariantList GradientEditor::stops() const {
-    QVariantList list;
-    for (const GradientStop &s : m_gradient.stops()) {
-        QVariantMap m;
-        m["position"] = s.position;
-        m["color"] = toQColor(s.color);
-        list.append(m);
-    }
-    return list;
-}
+// QML reads these on every binding evaluation (the bar reads them per slice while a marker is dragged), so they are built
+// once per change in recompute() and handed out from the cache.
+QVariantList GradientEditor::stops() const { return m_stopsCache; }
 
-QVariantList GradientEditor::barColors() const {
-    QVariantList list;
-    list.reserve(kBarSamples);
-    for (int i = 0; i < kBarSamples; ++i)
-        list.append(toQColor(m_gradient.colorAt(static_cast<double>(i) / (kBarSamples - 1))));
-    return list;
-}
+QVariantList GradientEditor::barColors() const { return m_barCache; }
 
 void GradientEditor::setAngle(double degrees) {
     const double before = m_gradient.angle();
@@ -81,6 +68,17 @@ void GradientEditor::setLayout(const DrawnLayout &layout) {
 }
 
 void GradientEditor::recompute() {
+    m_stopsCache.clear();
+    for (const GradientStop &s : m_gradient.stops()) {
+        QVariantMap m;
+        m["position"] = s.position;
+        m["color"] = toQColor(s.color);
+        m_stopsCache.append(m);
+    }
+    m_barCache.clear();
+    m_barCache.reserve(kBarSamples);
+    for (int i = 0; i < kBarSamples; ++i)
+        m_barCache.append(toQColor(m_gradient.colorAt(static_cast<double>(i) / (kBarSamples - 1))));
     KeyColors colors;
     applyGradient(m_gradient, colors, m_layout);
     m_result.setColors(colors);

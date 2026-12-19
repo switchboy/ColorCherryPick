@@ -24,6 +24,19 @@ Item {
     readonly property color keyBase: Qt.color("#202328")
     readonly property color keyEdge: Qt.color("#30343b")
 
+    // The key nearest the middle of the list that this keyboard actually has: a hidden key keeps its stored colour and
+    // must not tint the frame.
+    function glowIndex() {
+        const n = root.colors.length
+        const mid = Math.floor(n / 2)
+        for (let d = 0; d < n; ++d) {
+            for (const i of [mid + d, mid - d]) {
+                if (i >= 0 && i < n && (root.visibleKeys.length === 0 || root.visibleKeys[i] === true)) return i
+            }
+        }
+        return -1
+    }
+
     function mix(a, b, t) {
         return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
     }
@@ -37,9 +50,10 @@ Item {
         border.color: root.mix(root.frameEdge, glow, 0.5)
 
         // The frame picks up the colour of a key near the middle for a soft halo.
-        readonly property color glow: root.colors.length > 0
-                                      ? root.colors[Math.floor(root.colors.length / 2)]
-                                      : "#000000"
+        readonly property color glow: {
+            const i = root.glowIndex()
+            return i >= 0 ? root.colors[i] : "#000000"
+        }
     }
 
     Item {
@@ -68,6 +82,7 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
+                    enabled: keycap.visible   // a key the keyboard does not have takes no clicks
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onPressed: (mouse) => root.keyPressed(keycap.index, mouse.button)
                 }

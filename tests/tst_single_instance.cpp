@@ -1,6 +1,9 @@
 #include <QtTest>
 
 #include <QFile>
+#include <QLocalSocket>
+#include <QLockFile>
+
 #include <QTemporaryDir>
 
 #include "app/SingleInstance.h"
@@ -52,6 +55,49 @@ private slots:
     void anUnusablePathNeverBlocksTheAppFromStarting() {
         SingleInstance a("/nonexistent-dir-xyz/s.sock");
         QVERIFY(a.acquire()); // cannot lock: run anyway rather than refuse to start
+    }
+    void aLockLeftByAProcessThatDiedDoesNotBlockStartup() {
+        QTemporaryDir d;
+        const QString path = d.filePath("s.sock");
+        QFile lock(path + ".lock"); // QLockFile's format: pid, application, host name
+        QVERIFY(lock.open(QIODevice::WriteOnly));
+        lock.write(QByteArray("999999\nColorCherryPick\n") + QSysInfo::machineHostName().toUtf8() + "\n");
+        lock.close();
+        SingleInstance next(path);
+        QVERIFY(next.acquire());
+    }
+    void aLockHeldByAProcessThatNeverAnswersDoesNotLockTheUserOut() {
+        QTemporaryDir d;
+        const QString path = d.filePath("s.sock");
+        QLockFile hung(path + ".lock"); // somebody holds the lock but no server listens (hung, or still starting)
+        QVERIFY(hung.tryLock(0));
+        SingleInstance second(path);
+        QVERIFY(second.acquire()); // after a short wait it runs anyway
+    }
+    void aPeerThatConnectsAndSaysNothingIsDroppedNotKeptForever() {
+        QTemporaryDir d;
+        const QString path = d.filePath("s.sock");
+        SingleInstance first(path);
+        QVERIFY(first.acquire());
+        QLocalSocket silent;
+        silent.connectToServer(path);
+        QVERIFY(silent.waitForConnected(1000));
+        QTRY_VERIFY_WITH_TIMEOUT(silent.state() != QLocalSocket::ConnectedState, 4000);
+    }
+    void aSocketFolderOthersCouldWriteToIsNotTrustedButNeverBlocksStartup() {
+        QTemporaryDir d;
+        QVERIFY(QFile::setPermissions(d.path(), QFileDevice::Permissions(0777)));
+        const QString path = d.filePath("s.sock");
+        SingleInstance first(path);
+        QVERIFY(first.acquire());
+        SingleInstance second(path);
+        QVERIFY(second.acquire()); // no lock is taken in such a folder, so both simply run
+    }
+    void theSocketFolderOfTheDefaultPathIsPrivate() {
+        const QString p = SingleInstance::defaultSocketPath();
+        const QFileInfo dir(QFileInfo(p).absolutePath());
+        QVERIFY(dir.exists());
+        QVERIFY(!(dir.permissions() & (QFileDevice::WriteGroup | QFileDevice::WriteOther)));
     }
     void theDefaultPathIsPerUser() {
         const QString p = SingleInstance::defaultSocketPath();

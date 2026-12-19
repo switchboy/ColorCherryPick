@@ -13,6 +13,45 @@ int indexOfHid(std::uint8_t hid) { return int(*previewKeyIndexByHid(hid)); }
 class TstPerKeyEditor : public QObject {
     Q_OBJECT
 private slots:
+    void aRestoredPictureIsPlacedAgainWhenTheRealLayoutArrives() {
+        PerKeyEditor e;
+        proto::Frame f{};
+        f[14] = {1, 2, 3};
+        e.restore(f, proto::Brightness::High); // before the keyboard has told us its layout: the 00c4 map
+        DrawnLayout l = fallbackLayout();
+        l.keySlot[*previewKeyIndexByHid(0x04)] = 14; // on this keyboard slot 14 is the A key ...
+        l.keySlot[*previewKeyIndexByHid(0x1A)] = 20; // ... and W is elsewhere
+        e.setLayout(l);
+        QCOMPARE(e.keyColors().at(*previewKeyIndexByHid(0x04)), (Rgb{1, 2, 3}));
+        QCOMPARE(e.keyColors().at(*previewKeyIndexByHid(0x1A)), (Rgb{}));
+    }
+    void aPictureTheUserHasEditedIsNeverRemappedUnderTheirHands() {
+        PerKeyEditor e;
+        proto::Frame f{};
+        f[14] = {1, 2, 3};
+        e.restore(f, proto::Brightness::High);
+        e.paint(0, QColor(9, 9, 9)); // the user touched it
+        DrawnLayout l = fallbackLayout();
+        l.keySlot[*previewKeyIndexByHid(0x04)] = 14;
+        l.keySlot[*previewKeyIndexByHid(0x1A)] = 20;
+        e.setLayout(l);
+        QCOMPARE(e.keyColors().at(*previewKeyIndexByHid(0x1A)), (Rgb{1, 2, 3})); // still where it was
+    }
+    void changesAreAnnouncedEvenWhenBrightnessOffShowsNothing() {
+        PerKeyEditor e;
+        e.setBrightness(0); // every displayed colour is black
+        QSignalSpy spy(&e, &PerKeyEditor::colorsChanged);
+        e.paint(3, Qt::red);
+        QVERIFY(spy.count() >= 1); // canApply and the blocked reason depend on it
+    }
+    void itKnowsWhetherAnythingIsPainted() {
+        PerKeyEditor e;
+        QVERIFY(!e.hasPaint());
+        e.paint(3, Qt::red);
+        QVERIFY(e.hasPaint());
+        e.clear();
+        QVERIFY(!e.hasPaint());
+    }
     void aLayoutWithoutSomeKeysStopsSendingThem() {
         PerKeyEditor e;
         e.fill(Qt::red);
