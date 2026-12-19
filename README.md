@@ -1,7 +1,9 @@
 # ColorCherryPick
 
-A Qt6 GUI for configuring RGB lighting on Cherry keyboards under Linux, built to
-look at home on KDE Plasma (Wayland). Follows your Breeze theme, light and dark.
+A Qt6 GUI for configuring RGB lighting on Cherry keyboards under Linux. It needs the kernel's `hidraw` interface, udev
+and Qt 6, and runs on any Linux desktop that has those; it does not need KDE. It follows the Breeze theme (light and dark)
+when `qqc2-desktop-style` is installed and otherwise uses Qt's Fusion style. It was developed and tested on KDE Plasma
+(Wayland); other desktops are expected to work but have not been tried.
 
 Status: early development, verified on one keyboard (see [docs/HARDWARE-NOTES.md](docs/HARDWARE-NOTES.md)).
 How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Protocol findings: [docs/spike-0.md](docs/spike-0.md).

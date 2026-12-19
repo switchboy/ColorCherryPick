@@ -598,7 +598,7 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: qsTr("Set the RGB lighting of your Cherry keyboard from KDE Plasma. Not affiliated with Cherry.")
+                    text: qsTr("Set the RGB lighting of your Cherry keyboard on Linux. Not affiliated with Cherry.")
                 }
 
                 Label { text: qsTr("How to use"); font.bold: true; Layout.topMargin: root.s2 }
