@@ -39,7 +39,7 @@ public slots:
         if (s.ok()) {
             announceDevice();
             if (refuse()) return;
-            s = m_backend->applyEffect(effect);
+            s = closeIfFailed(m_backend->applyEffect(effect));
         }
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
@@ -94,6 +94,18 @@ signals:
     void confirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
 
 private:
+    // THE RULE FOR FAILURES (backend/KeyboardBackend.h): a backend never closes itself, so after any failed call it is closed
+    // here. The next attempt starts from a fresh open.
+    Status closeIfFailed(Status s) {
+        if (s.ok()) return s;
+        m_backend->close();
+        // A protocol error means the device DID answer, only wrongly: it is still there, so the next attempt gets a fresh
+        // connection right away and the UI keeps showing it as connected. After an I/O error or a timeout it stays closed
+        // (not connected) until the poll or the next attempt opens it again.
+        if (s.code() == ErrorCode::ProtocolError) m_backend->open();
+        return s;
+    }
+
     enum class Attempt { Wrote, Held }; // Held: nothing was written (refused, or waiting for the user's yes); already signalled
 
     // One try at writing a per-key picture: open, identify, gate, write. `s` is the result of the write when Wrote.
@@ -115,7 +127,7 @@ private:
             emit confirmationRequested(pid, QString::fromStdString(describeDevice(static_cast<std::uint16_t>(pid)).name), request);
             return Attempt::Held; // nothing was written
         }
-        s = m_backend->applyFrame(request.frame, request.brightness);
+        s = closeIfFailed(m_backend->applyFrame(request.frame, request.brightness));
         return Attempt::Wrote;
     }
 
@@ -127,7 +139,7 @@ private:
         off.brightness = proto::Brightness::Off;
         const QString why = QString::fromStdString(failure.message());
         const QString tried = QObject::tr("Writing the per-key picture failed %1 times (%2).").arg(retries + 1).arg(why);
-        if (m_backend->open().ok() && m_backend->applyEffect(off).ok())
+        if (m_backend->open().ok() && closeIfFailed(m_backend->applyEffect(off)).ok())
             return Status::failure(ErrorCode::PartialFrame,
                                    (tried + QObject::tr(" The keyboard's lights were switched off so that it does not show a mix of two "
                                                        "pictures. Press Apply to try again.")).toStdString());
@@ -165,8 +177,8 @@ private:
         std::vector<KeyTable> seen; // successful reads so far
         for (int i = 0; i < kMaxReads; ++i) {
             KeyTable table;
-            if (!m_backend->readKeyTable(table).ok()) {
-                if (!m_backend->open().ok()) return false; // a failed read may have closed it: reopen, or give up
+            if (!closeIfFailed(m_backend->readKeyTable(table)).ok()) {
+                if (!m_backend->open().ok()) return false; // closed after the failure: reopen for the next read, or give up
                 continue;
             }
             if (i == 0 && !looksOdd(pid, table)) {

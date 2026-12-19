@@ -22,7 +22,6 @@ Status FakeBackend::checkWritable() {
     if (m_nextApplyFailure) {
         const ErrorCode code = *m_nextApplyFailure;
         m_nextApplyFailure.reset();
-        if (code == ErrorCode::IoError || code == ErrorCode::Timeout) m_open = false;
         return Status::failure(code, "fake: injected failure");
     }
     return Status::success();
@@ -34,7 +33,6 @@ Status FakeBackend::applyEffect(const proto::Effect &effect) {
     if (Status s = checkWritable(); !s.ok()) return s;
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_failEffects) {
-        m_open = false;
         return Status::failure(ErrorCode::IoError, "fake: injected effect failure");
     }
     m_applied.push_back(effect);
@@ -48,7 +46,6 @@ Status FakeBackend::applyFrame(const proto::Frame &frame, proto::Brightness brig
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_frameFailures > 0) {
             --m_frameFailures;
-            m_open = false; // like the real backend after a failure in the data chunks
             hook = m_onFrameFailure;
         } else {
             m_frames.push_back({frame, brightness});

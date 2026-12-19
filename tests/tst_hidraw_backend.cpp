@@ -264,12 +264,14 @@ private slots:
         std::lock_guard<std::mutex> lock(m_device->mutex);
         QVERIFY(m_device->received.empty());
     }
-    void silentDeviceTimesOutAndCloses() {
+    void silentDeviceTimesOutAndStaysOpenForTheCallerToClose() {
         m_mode = Mode::Silent;
         HidrawBackend b(options(50));
         QVERIFY(b.open().ok());
         const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
         QCOMPARE(s.code(), ErrorCode::Timeout);
+        QVERIFY(b.isOpen()); // a backend never closes itself: the caller does
+        b.close();
         QVERIFY(!b.isOpen());
     }
     void wrongEchoIsProtocolError() {
@@ -278,14 +280,18 @@ private slots:
         QVERIFY(b.open().ok());
         QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
         // This device answers EVERY packet wrongly, the end packet too, so the transaction could not be confirmed as
-        // closed: the connection is dropped and the next Apply starts from a fresh open.
+        // closed. The backend stays open: the caller closes it and starts the next Apply from a fresh open.
+        QVERIFY(b.isOpen());
+        b.close();
         QVERIFY(!b.isOpen());
     }
-    void hangUpIsIoErrorAndCloses() {
+    void hangUpIsIoErrorAndStaysOpenForTheCallerToClose() {
         m_mode = Mode::HangUp;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
         QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(b.isOpen());
+        b.close();
         QVERIFY(!b.isOpen());
     }
     void staleInputIsDrainedBeforeSending() {
@@ -336,7 +342,7 @@ private slots:
             HidrawBackend b(options(60));
             QVERIFY(b.open().ok());
             QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
-            QVERIFY(!b.isOpen());
+            QVERIFY(b.isOpen());
         }
         cleanup();
         std::lock_guard<std::mutex> lock(m_device->mutex);
@@ -361,7 +367,7 @@ private slots:
         const Status again = applyStatic(b, {2, 2, 2}, proto::Brightness::Low);
         QVERIFY2(again.ok(), again.message().c_str());
     }
-    void aFailureInTheDataChunksClosesTheBackendSoTheNextApplyStartsClean() {
+    void aFailureInTheDataChunksIsAPartialFrameAndTheCallerDecides() {
         m_mode = Mode::WrongEchoAtChunk;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
@@ -369,7 +375,7 @@ private slots:
         frame[0] = {1, 2, 3};
         const Status s = b.applyFrame(frame, proto::Brightness::High);
         QCOMPARE(s.code(), ErrorCode::PartialFrame); // the data had started: the keyboard may show a mix
-        QVERIFY(!b.isOpen()); // part of the picture may have been written: do not carry on with this connection
+        QVERIFY(b.isOpen()); // the caller decides: it closes and, if it wants, writes the picture again
     }
     void aKeyboardThatGoesQuietInTheDataChunksIsAPartialFrameToo() {
         m_mode = Mode::SilentFromChunk;
@@ -378,7 +384,7 @@ private slots:
         proto::Frame frame{};
         frame[0] = {1, 2, 3};
         QCOMPARE(b.applyFrame(frame, proto::Brightness::High).code(), ErrorCode::PartialFrame);
-        QVERIFY(!b.isOpen());
+        QVERIFY(b.isOpen());
     }
     void aFailureBeforeTheDataIsNotAPartialFrame() {
         m_mode = Mode::SilentAfterFirst; // goes quiet at the second packet: the transaction, not the data
@@ -524,12 +530,14 @@ private slots:
         KeyTable table;
         QCOMPARE(b.readKeyTable(table).code(), ErrorCode::ProtocolError);
     }
-    void aKeyboardThatStopsAnsweringTimesOutAndIsClosed() {
+    void aKeyboardThatStopsAnsweringTimesOut() {
         m_mode = Mode::KeyTableDiesHalfway;
         HidrawBackend b(options(60));
         QVERIFY(b.open().ok());
         KeyTable table;
         QCOMPARE(b.readKeyTable(table).code(), ErrorCode::Timeout);
+        QVERIFY(b.isOpen());
+        b.close();
         QVERIFY(!b.isOpen());
     }
     void readingNeverSendsColourDataOrWrites() {

@@ -23,7 +23,8 @@ Dependencies point one way: `app` -> `backend` -> `core`. Tests link the layer t
   startup), and the udev rule generator.
 
 ### backend/
-- `KeyboardBackend`: a small blocking interface (`open`, `applyEffect`, `applyFrame`, `readKeyTable`, `device`).
+- `KeyboardBackend`: a small blocking interface (`open`, `close`, `applyEffect`, `applyFrame`, `readKeyTable`, `device`). A backend
+  never closes itself: after any failed call the caller closes it and opens again (the worker does).
 - `HidrawBackend`: finds the node (vendor page 0xFF1C, report id 4), checks the opened fd is still that device, writes a
   packet and waits for its echo, skipping reports of other ids without looking at them.
 - `FakeBackend`: in memory, thread safe, for tests and `--fake-backend`.

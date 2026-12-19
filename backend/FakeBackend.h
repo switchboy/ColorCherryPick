@@ -42,7 +42,7 @@ public:
     int keyTableReads() const { std::lock_guard<std::mutex> l(m_mutex); return m_tableReadCount; }
     void setDevice(DeviceInfo device) { std::lock_guard<std::mutex> l(m_mutex); m_device = device; } // default 046a:00c4
     void setDeviceKnown(bool known) { std::lock_guard<std::mutex> l(m_mutex); m_deviceKnown = known; } // false: device() has no answer
-    // The next n applyFrame calls fail half way (ErrorCode::PartialFrame, the fake closes itself, nothing is recorded).
+    // The next n applyFrame calls fail half way (ErrorCode::PartialFrame, nothing is recorded).
     // `hook` runs right after each such failure, for example to unplug the keyboard or swap the model.
     void failNextFrames(int n, std::function<void(FakeBackend &)> hook = {}) {
         std::lock_guard<std::mutex> l(m_mutex);

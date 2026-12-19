@@ -42,7 +42,7 @@ public:
 private:
     bool writeReport(const proto::Report &packet);
     // Waits (bounded by the timeout) for the next report on OUR channel (id 0x04),
-    // skipping reports of other ids without looking at them. A Timeout leaves the fd open.
+    // skipping reports of other ids without looking at them. A Timeout leaves the fd open, like every failure.
     Status readOwnReport(proto::Report &out, ssize_t &got);
     Status exchange(const proto::Report &packet);
     // Best effort: tell the keyboard the transaction is over and swallow its echo, so a

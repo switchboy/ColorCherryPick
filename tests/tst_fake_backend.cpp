@@ -69,6 +69,8 @@ private slots:
         QVERIFY(b.open().ok());
         b.failNextApply(ErrorCode::IoError);
         QCOMPARE(b.applyFrame(proto::Frame{}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(b.isOpen()); // a backend never closes itself: the caller does
+        b.close();
         QVERIFY(!b.isOpen());
     }
     void readKeyTableReturnsWhatWasConfigured() {
@@ -88,6 +90,8 @@ private slots:
         b.failNextApply(ErrorCode::IoError);
         KeyTable out;
         QCOMPARE(b.readKeyTable(out).code(), ErrorCode::IoError);
+        QVERIFY(b.isOpen());
+        b.close();
         QVERIFY(!b.isOpen());
     }
     void theDeviceIsReportedOnlyWhileOpen() {
@@ -112,6 +116,8 @@ private slots:
         QVERIFY(b.open().ok());
         b.failNextApply(ErrorCode::IoError);
         QCOMPARE(applyStatic(b, {0, 0, 0}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QVERIFY(b.isOpen());
+        b.close();
         QVERIFY(!b.isOpen());
         QVERIFY(b.applied().empty());
         // Recovers after reopening, failure was one-shot.

@@ -17,18 +17,22 @@
 
 namespace ccp {
 
+// THE RULE FOR FAILURES: a backend never closes itself. After any failed call (IoError, Timeout, ProtocolError,
+// PartialFrame) the connection is suspect: the caller calls close() and open() again before trying anything else. The
+// backend still cleans up what it must on the wire (it sends the known End packet to end a transaction it started), but it
+// does not decide when the connection is over.
 enum class ErrorCode {
     Ok,
     DeviceNotFound,   // no matching keyboard present
     PermissionDenied, // present but not accessible (udev rule missing)
     NotConnected,     // operation needs open() first
-    IoError,          // write/read failed; the backend is closed afterwards
-    Timeout,          // device did not answer in time; the backend is closed afterwards
+    IoError,          // write/read failed
+    Timeout,          // device did not answer in time
     ProtocolError,    // device answered, but with an invalid or unexpected report
     InvalidArgument,  // request cannot be sent (for example Mode::Custom via applyEffect)
     Unsupported,      // this backend or device cannot do that
     PartialFrame,     // a per-key frame failed after its data had started: the keyboard may show a mix of the old and
-                      // new picture; the backend is closed afterwards (message says why)
+                      // new picture (message says why)
 };
 
 // Which USB device is open. The product id is what the model table is keyed by.
@@ -65,7 +69,7 @@ public:
     // changes nothing.
     virtual Status open() = 0;
 
-    // Releases the device. Always succeeds; safe to call when not open.
+    // Releases the device. Always succeeds; safe to call when not open. The one way a connection ends (besides destruction).
     virtual void close() = 0;
 
     virtual bool isOpen() const = 0;
@@ -74,15 +78,13 @@ public:
     virtual std::optional<DeviceInfo> device() const = 0;
 
     // Sets a firmware mode (static, wave, ripples, ...). Mode::Custom is rejected
-    // with InvalidArgument; use applyFrame. Returns NotConnected if not open.
-    // On IoError or Timeout the backend closes itself, so isOpen() turns false.
+    // with InvalidArgument; use applyFrame. Returns NotConnected if not open. After a failure see "THE RULE FOR FAILURES".
     virtual Status applyEffect(const proto::Effect &effect) = 0;
 
     // Sets one colour per key. WRITES KEYBOARD MEMORY: call once per user action,
     // never at animation rate. Same error behaviour as applyEffect. If it fails part way through the data chunks the
-    // keyboard may hold a mix of the old and the new picture: the result is ErrorCode::PartialFrame and the backend closes
-    // itself. The caller decides what to do (the app writes the picture again, up to three times, and then switches the
-    // lights off).
+    // keyboard may hold a mix of the old and the new picture: the result is ErrorCode::PartialFrame. The caller
+    // decides what to do (the app closes, writes the picture again up to three times, and then switches the lights off).
     virtual Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) = 0;
 
     // READ-ONLY. Asks the keyboard for its own key table (which key belongs to which lighting slot) with the

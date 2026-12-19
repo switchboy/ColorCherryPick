@@ -158,7 +158,6 @@ Status HidrawBackend::readOwnReport(proto::Report &out, ssize_t &got) {
         } while (rc < 0 && errno == EINTR);
         if (rc == 0) return Status::failure(ErrorCode::Timeout, "Keyboard did not answer in time");
         if (rc < 0 || (p.revents & (POLLERR | POLLHUP | POLLNVAL))) {
-            close();
             return Status::failure(ErrorCode::IoError, "Device lost while waiting for answer");
         }
 
@@ -169,7 +168,6 @@ Status HidrawBackend::readOwnReport(proto::Report &out, ssize_t &got) {
         if (got < 0 && errno == EAGAIN) continue;
         if (got <= 0) {
             const std::string why = got < 0 ? errnoText(errno) : "device closed";
-            close();
             return Status::failure(ErrorCode::IoError, "Read failed: " + why);
         }
         if (out[0] != proto::kReportId) continue; // not our channel
@@ -180,7 +178,6 @@ Status HidrawBackend::readOwnReport(proto::Report &out, ssize_t &got) {
 Status HidrawBackend::exchange(const proto::Report &packet) {
     if (!writeReport(packet)) {
         const std::string why = errno != 0 ? errnoText(errno) : "short write";
-        close();
         return Status::failure(ErrorCode::IoError, "Write failed: " + why);
     }
 
@@ -200,7 +197,6 @@ Status HidrawBackend::exchange(const proto::Report &packet) {
 void HidrawBackend::abortTransaction() {
     const proto::Report end = proto::transactionEnd();
     if (!writeReport(end)) {
-        close();
         return;
     }
     // Wait for the echo of THIS packet. A late echo of the packet that failed may arrive first; accepting it would
@@ -211,12 +207,10 @@ void HidrawBackend::abortTransaction() {
         proto::Report echo{};
         ssize_t got = 0;
         if (!readOwnReport(echo, got).ok()) {
-            close();
             return;
         }
         if (got == static_cast<ssize_t>(echo.size()) && echo == end) return;
     }
-    close();
 }
 
 void HidrawBackend::windDown(const Status &failure, bool inTransaction) {
@@ -224,7 +218,6 @@ void HidrawBackend::windDown(const Status &failure, bool inTransaction) {
     // did not come at all.
     if ((failure.code() == ErrorCode::ProtocolError || failure.code() == ErrorCode::Timeout) && inTransaction && isOpen())
         abortTransaction();
-    if (failure.code() == ErrorCode::Timeout) close(); // it stopped answering: start fresh
 }
 
 Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
@@ -239,7 +232,6 @@ Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
             // connection is dropped and the caller is told; applying again rewrites the whole picture.
             windDown(s, i <= 3);
             if (i > 3) {
-                close();
                 return Status::failure(ErrorCode::PartialFrame,
                                        "The per-key picture was only partly written (" + s.message() + ")");
             }
@@ -252,7 +244,6 @@ Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
 Status HidrawBackend::query(const proto::ReadQuery &q, std::vector<std::uint8_t> &data) {
     if (!writeReport(proto::readQuery(q))) {
         const std::string why = errno != 0 ? errnoText(errno) : "short write";
-        close();
         return Status::failure(ErrorCode::IoError, "Write failed: " + why);
     }
     proto::Report reply{};
