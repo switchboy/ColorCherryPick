@@ -172,7 +172,7 @@ std::string generateUdevRule() {
                "# with the model table.\n"
                "#\n"
                "# ColorCherryPick: let the logged-in user (uaccess) talk to the lighting interface of the supported\n"
-               "# Cherry keyboards (docs/MULTI-MODEL-PROPOSAL.md).\n"
+               "# Cherry keyboards (docs/history/MULTI-MODEL-PROPOSAL.md).\n"
                "#\n"
                "# Scope, deliberately narrow:\n"
                "#   - only the models of the table that the app supports (verified or probable), not boards without\n"

@@ -3,11 +3,12 @@
 A Qt6 GUI for configuring RGB lighting on Cherry keyboards under Linux, built to
 look at home on KDE Plasma (Wayland). Follows your Breeze theme, light and dark.
 
-Status: early development. Planning in [docs/PROPOSAL.md](docs/PROPOSAL.md),
-protocol notes in [docs/spike-0.md](docs/spike-0.md).
+Status: early development, verified on one keyboard (see [docs/HARDWARE-NOTES.md](docs/HARDWARE-NOTES.md)).
+How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Protocol findings: [docs/spike-0.md](docs/spike-0.md).
+Design history: [docs/history/](docs/history/). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build
-Requires Qt 6.5+ (Core, Quick, QuickControls2, Test), CMake 3.21+, a C++17 compiler.
+Requires Qt 6.5+ (Core, Gui, Network, Qml, Quick, QuickControls2, Test), CMake 3.21+, a C++17 compiler.
 For the native KDE look install `qqc2-desktop-style` (falls back to Fusion).
 
 ```
@@ -39,8 +40,9 @@ When running from the build tree, copy the rule to `/etc/udev/rules.d/` yourself
 
 ## Supported keyboards
 The model list comes from [cherryrgb-rs](https://github.com/skraus-dev/cherryrgb-rs) (MIT, see THIRD_PARTY_NOTICES.md).
-- **Verified:** CHERRY MX BOARD 2.0S FL RGB (the author's), and the boards upstream has tested: MX BOARD 3.0S FL RGB,
-  G80 3000 TKL RGB, G80 3000N TKL/FL RGB, MX BOARD 10.0N FL RGB.
+- **Verified** (the label in the app): the CHERRY MX BOARD 2.0S FL RGB, the author's keyboard, the only one this app has been
+  run on. Also labelled so: the boards cherryrgb-rs lists as tested (MX BOARD 3.0S FL RGB, G80 3000 TKL RGB, G80 3000N
+  TKL/FL RGB, MX BOARD 10.0N FL RGB). This app has not run on those; the label only repeats upstream's.
 - **Not verified:** the other RGB boards of the list (for example MX BOARD 8.0 TKL RGB). They use the same protocol and are
   allowed, with a notice in the app and a one-time question before the first per-key picture. If yours works (or does not), please say so.
 - **Not implemented yet:** the legacy MX BOARD 6.0 RGB speaks a different, streaming protocol. Nobody has implemented it here;

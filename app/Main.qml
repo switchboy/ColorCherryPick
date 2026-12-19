@@ -658,7 +658,7 @@ ApplicationWindow {
         }
     }
 
-    // The first per-key picture on a model nobody has verified asks once (docs/MULTI-MODEL-PROPOSAL.md).
+    // The first per-key picture on a model nobody has verified asks once (docs/history/MULTI-MODEL-PROPOSAL.md).
     Dialog {
         id: unverifiedDialog
         objectName: "unverifiedDialog"

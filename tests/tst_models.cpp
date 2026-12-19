@@ -191,7 +191,7 @@ private slots:
     }
 };
 
-// ---- custom models (from the user's model files; docs/MULTI-MODEL-PROPOSAL.md) -------------------------------
+// ---- custom models (from the user's model files; docs/history/MULTI-MODEL-PROPOSAL.md) -------------------------------
 class TstCustomModels : public QObject {
     Q_OBJECT
 private slots:

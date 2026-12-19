@@ -4,7 +4,7 @@ Scope: everything added after round 1 (model table, layout from the key table, m
 instance) plus the whole project. Reviewers (each module read by two): Claude Sonnet and a local Qwen on all six
 modules (M1 protocol and key table, M2 hidraw backend, M3 model table / files / udev, M4 layout and colour maths,
 M5 controller / state / single instance, M6 UI); Claude Opus on the whole project; Claude Sonnet on a UX proposal; the
-owner's own UI comments. Gemini (free tier has a zero token limit), OpenAI (provider key misconfigured) and DeepSeek (free
+author's own UI comments. Gemini (free tier has a zero token limit), OpenAI (provider key misconfigured) and DeepSeek (free
 limit) returned nothing, so no finding below comes from them.
 
 How findings were weighed:
@@ -12,7 +12,7 @@ How findings were weighed:
 - raised by one reviewer: verified in the code before acting;
 - contradicted by the code, or an artefact of the review set-up: rejected (reason given).
 
-Legend: FIX = done in this round, DECIDE = needs the owner, DEFER = real but later, REJECT = not a problem.
+Legend: FIX = done in this round, DECIDE = needs the author, DEFER = real but later, REJECT = not a problem.
 
 ## A. Safety gate (highest weight)
 
@@ -86,7 +86,7 @@ Legend: FIX = done in this round, DECIDE = needs the owner, DEFER = real but lat
 | E6 | Black keys are not saved | Qwen M5 | DEFER (documented) |
 | E7 | `--smoke-test` / `--screenshot` without `--fake-backend` skip the lock and use the real keyboard | Opus | FIX: they imply the fake backend unless told otherwise |
 
-## F. UI (M6, owner, design proposal)
+## F. UI (M6, author, design proposal)
 
 | # | Finding | Raised by | Verdict |
 |---|---|---|---|
@@ -97,7 +97,7 @@ Legend: FIX = done in this round, DECIDE = needs the owner, DEFER = real but lat
 | F5 | Frame glow can come from a hidden key; hidden keys may still take presses | Sonnet M6, Qwen M6 | FIX |
 | F6 | Gradient bar rebuilds its sample lists on every read | Sonnet M6, Qwen M6 | FIX (cache) |
 | F7 | Hex field rejects pasted text with spaces | Sonnet M6 | FIX |
-| F8 | Owner: tab design, About + how-to, golden-ratio spacing, picker at the same height in every mode | owner, design proposal | FIX (real tabs on a panel, spacing scale, fixed picker slot, About dialog) |
+| F8 | Author: tab design, About + how-to, golden-ratio spacing, picker at the same height in every mode | author, design proposal | FIX (real tabs on a panel, spacing scale, fixed picker slot, About dialog) |
 | F9 | Design proposal: "window is light with unreadable text" | design proposal | REJECT: artefact of headless screenshots; the real session renders dark and consistent |
 
 ## G. Publication readiness (Opus)
@@ -107,14 +107,53 @@ Legend: FIX = done in this round, DECIDE = needs the owner, DEFER = real but lat
 | G1 | LICENSE missing, install fails | REJECT: removed from the review snapshot on purpose (it carries the author's name); the real file is in the repo |
 | G2 | README privacy section says the rule covers one model | FIX |
 | G3 | Stale comments (spike S1/S2 "unverified", "not known yet", `kStrings`, "74 delegates", "104 keys", a test comment that says only two apply methods exist) | FIX |
-| G4 | Internal process docs ("the owner", planning, contradictory progress lists) | FIX: moved to docs/history, short ARCHITECTURE and HARDWARE-NOTES added |
+| G4 | Internal process docs ("the author", planning, contradictory progress lists) | FIX: moved to docs/history, short ARCHITECTURE and HARDWARE-NOTES added |
 | G5 | Qt Network and Qt Test not listed as build dependencies | FIX |
 | G6 | Tests that can pass by accident (substring "verified" matches "not verified", fixed 50 ms waits, FakeBackend vectors read across threads) | FIX |
 | G7 | CONTRIBUTING, SECURITY, issue template, AppStream metainfo, probe tool promised in the plan | FIX (docs) / DEFER (probe tool, AppStream) |
 | G8 | Dead helpers (`setStatic`, `staticColorTransaction`, `applyStatic`), `Pending` wrapper, duplicated store condition | FIX where trivial |
 
-## Open decisions for the owner
+## Open decisions for the author
 1. Tier naming (A7): "verified" for boards only upstream tested overstates. Proposal: `Verified` = this app on hardware (the 00c4),
    `Tested upstream` = shown as such and asked like not-verified boards.
 2. Removing `interfaceNumber` and the layout hint (D2, D3) changes what model files can say.
 3. Author line in the About dialog.
+
+## Outcome
+
+Fixes, each with tests written first (and, for the abort path, checked by mutating the fix away):
+
+| Commit | Covers |
+|---|---|
+| `02ae07b` gate | A1 A2 A3 A4 A6: the per-key confirmation moved into the worker; unknown device refused; stale Retry dropped; dialog closes and ignores Escape; hardware test gated |
+| `485f1cd` models | A5 D1-D6 D8-D10 G2: mouse cannot be overridden, UB casts, table sealed after startup, dead fields removed, udev scope test, README rule text |
+| `6aab1d0` backend | B1-B9: node re-check, strict discovery parsing, abort waits for the End echo, bounded drain, timeout 0 means default |
+| `987994d` core | A8 C1-C8 G3: out of range chunk refused, key table numbering checked, NaN and empty box guards, per-key needs the keyboard's slots, stale comments |
+| `bff97e9` app | E1 E2 E3 F1 F4-F7: restore through the real layout, state file caps, lock file for the single instance, replace confirmation, hex field, hidden keys |
+| `d0afe94` ui | F2 F8: real tabs, spacing scale, picker position, About dialog, palette colours |
+| docs | G4 G5 G7: history moved to `docs/history/`, ARCHITECTURE, HARDWARE-NOTES, CONTRIBUTING, SECURITY, issue template, build dependencies |
+
+Where the first verdict changed while fixing:
+- **A5 / D3 / D2:** removing `interfaceNumber` and the layout hint was done as planned; model files that still carry a `layout` key load.
+- **B4:** the first plan ("close after a protocol error") would have broken the contract that the backend stays open and the next
+  Apply works. The abort now waits for the End echo specifically instead.
+- **C2:** a key table whose index bytes differ from the entry position is now refused. This is stricter than before: such a board
+  keeps its effects but gets no per-key colours until someone verifies its numbering.
+- **E3:** `listen()` first was tried and did not work (Qt 6.12 lets a second server take over an address in use; the new test
+  showed it). A `QLockFile` decides who is first.
+- **E7 (smoke test / screenshot use the real keyboard): REJECTED.** Those flags only connect and read the key table; nothing in
+  them can write. Tests pass `--fake-backend`.
+- **E5 (layout lambda outliving the editors): REJECTED**, no event loop runs during teardown.
+
+Deferred (real, not done): B10 descriptor size/count check, C10 preview approximations (Curve wrap, SingleKey speed), C11 `KeyTable.h`
+including `PerKeyColors.h`, D7 non-ASCII control characters in names (names are shown as plain text), E4 `QThread::start`
+result, E6 black keys in the saved state, F3 keyboard access for painting keys and moving gradient markers, G7 AppStream
+metainfo and a probe tool.
+
+Still open for the author: A7 (tier naming), the author line in the About dialog.
+
+Verification notes: the sanitizer run (ASan + UBSan, flags confirmed in the build) is clean on every suite. A ThreadSanitizer build
+of the controller and backend suites reports races only inside Qt's own queued event allocation and the QtTest watchdog
+(Qt is not instrumented, and its futex based synchronisation is invisible to TSan, including the blocking shutdown call): it is
+inconclusive, not a clean bill. One earlier "sanitizer clean" run in this round used an uninstrumented build directory by
+mistake and was discarded.

@@ -1,5 +1,9 @@
 # ColorCherryPick: Proposal
 
+> **Design history.** Written while the project was being built and kept for reference. Parts are superseded by the code;
+> the current design is in [../ARCHITECTURE.md](../ARCHITECTURE.md) and what is known about the hardware in
+> [../HARDWARE-NOTES.md](../HARDWARE-NOTES.md).
+
 Status: DECIDED (rev 2). C++17 / Qt6, native HID backend, MIT, global colour first.
 CLI spike (milestone 0) comes first to confirm protocol compatibility.
 
@@ -12,7 +16,7 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - Scope v1: global colour, brightness, basic static effect. Per-key and rainbow later.
 - Licence: MIT (cherryrgb-rs is MIT, so porting packet layouts is compatible;
   do NOT copy OpenRGB code, it is GPL-2.0).
-- Root is never given to agents. One udev rule is installed by the user.
+- Nothing runs as root. One udev rule is installed by the user.
 
 - Name: ColorCherryPick. Tests: Qt Test. UI: plain QtQuick Controls, KDE
   (Breeze, light and dark) style via `org.kde.desktop`, no Kirigami.
@@ -31,16 +35,16 @@ CLI spike (milestone 0) comes first to confirm protocol compatibility.
 - [x] S1 spike: all 10 firmware modes verified on the 00c4 by eye (docs/spike-1.md); found and fixed the foreign-report bug
 - [ ] S2 spike: read-only index map; first per-key write on hardware
 - [x] E1 effects UI: mode selector, contextual controls, animated preview (core/PreviewAnimation, tested without a screen), one smoke launch per mode
-- [x] E1.1 preview fixes from owner feedback: Scan ping-pong, Ripples fade when the front reaches the end (speed-scaled), automatic demo press on G for reactive modes (debounced)
+- [x] E1.1 preview fixes from author feedback: Scan ping-pong, Ripples fade when the front reaches the end (speed-scaled), automatic demo press on G for reactive modes (debounced)
 - [x] E2a groundwork (no hardware): full-size ANSI drawing (104 keys) with names and USB HID usage ids, per-key colour model (fill, clear, paint WASD / arrows), pure `buildFrame(colors, slotMap)`, Whole keyboard / Per key tabs. Per-key Apply is DISABLED: no verified key map yet, nothing is wired to applyFrame.
 - [x] S2/S2b: the keyboard's own key table read (read-only), per-key writes verified by eye on the 00c4, special keys identified (docs/spike-2.md)
-- [x] E2b: verified slot map, real layout (Cherry key, calculator, media keys, Fn), per-key Apply wired through the controller (one frame per Apply, retryable); owner checked: Apply is a 1:1 copy of the picture, brightness scales the whole frame
-- [x] E2c owner feedback: base colour. Brush and Base swatches (the one picker edits the selected one), Fill all with base, right-click paints a key back to the base colour. Headless UI integration test drives the real Main.qml (tests/tst_ui_colours.cpp)
+- [x] E2b: verified slot map, real layout (Cherry key, calculator, media keys, Fn), per-key Apply wired through the controller (one frame per Apply, retryable); author checked: Apply is a 1:1 copy of the picture, brightness scales the whole frame
+- [x] E2c author feedback: base colour. Brush and Base swatches (the one picker edits the selected one), Fill all with base, right-click paints a key back to the base colour. Headless UI integration test drives the real Main.qml (tests/tst_ui_colours.cpp)
 - [x] E3 remember the last applied settings (the keyboard cannot be read back): app/StateStore (JSON, atomic write, tolerant load), saved only after a successful write, restored into the tabs and controls; fake keyboard and smoke tests never touch the real file
 - [x] E4 gradient tab: 2..6 colour stops with draggable markers on a bar, angle, live preview on the full layout; computed per key and sent as one per-key frame; own preview so hand-painted keys are never overwritten; 'Edit these keys' copies into the per-key tab. Real mouse drags are tested headlessly (found a real bug: a list model rebuilt the dragged marker mid-drag)
-- [ ] M-multi multi-model support: docs/MULTI-MODEL-PROPOSAL.md (needs the owner's decisions)
-- [ ] (old entry) after spike S2: HID usage -> lighting slot map from the keyboard's own read-only answers; enable per-key Apply; first per-key write on hardware (owner present)
-- [ ] E2 (older entry) per-key editor; E2 per-key editor with whole-keyboard default + per-key toggle (docs/EFFECTS-PROPOSAL.md)
+- [ ] M-multi multi-model support: docs/history/MULTI-MODEL-PROPOSAL.md (needs the author's decisions)
+- [ ] (old entry) after spike S2: HID usage -> lighting slot map from the keyboard's own read-only answers; enable per-key Apply; first per-key write on hardware (author present)
+- [ ] E2 (older entry) per-key editor; E2 per-key editor with whole-keyboard default + per-key toggle (docs/history/EFFECTS-PROPOSAL.md)
 
 ## Superseded section below
 The stack comparison and milestones below were written before these decisions.
@@ -52,12 +56,6 @@ Milestones 1 to 4 now mean: CMake skeleton, C++ core + profile store,
 A native-looking Qt6 GUI for configuring RGB on a Cherry keyboard under
 KDE Plasma / Wayland, replacing the Windows-only Cherry Utility and the
 terminal-only community tools.
-
-## Facts about this machine
-- Keyboard: `046a:00c4` CHERRY MX BOARD 2.0S FL RGB
-- Session: KDE Plasma, Wayland. Qt 6.12, PySide6 6.12, hidapi, libusb installed.
-- `/dev/hidraw*` is root-only, so a udev rule is needed for unprivileged access.
-- Not installed: cherryrgb, OpenRGB.
 
 ## Prior art (we reuse the protocol knowledge, not the UX)
 - cherryrgb-rs (MIT): Rust lib + CLI. Animations, brightness, per-key colours,

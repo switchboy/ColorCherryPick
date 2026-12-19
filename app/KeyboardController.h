@@ -45,7 +45,7 @@ class KeyboardController : public QObject {
     Q_PROPERTY(bool problem READ problem NOTIFY problemChanged)
     // True when the last Apply failed and can be sent again with the same settings.
     Q_PROPERTY(bool canRetry READ canRetry NOTIFY canRetryChanged)
-    // Which keyboard is connected and what we know about the model (docs/MULTI-MODEL-PROPOSAL.md).
+    // Which keyboard is connected and what we know about the model (docs/history/MULTI-MODEL-PROPOSAL.md).
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY deviceChanged)
     Q_PROPERTY(QString deviceStatus READ deviceStatus NOTIFY deviceChanged) // verified / not verified / unsupported
     Q_PROPERTY(QString deviceNote READ deviceNote NOTIFY deviceChanged)

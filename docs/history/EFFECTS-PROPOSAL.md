@@ -1,8 +1,12 @@
 # Effects proposal
 
+> **Design history.** Written while the project was being built and kept for reference. Parts are superseded by the code;
+> the current design is in [../ARCHITECTURE.md](../ARCHITECTURE.md) and what is known about the hardware in
+> [../HARDWARE-NOTES.md](../HARDWARE-NOTES.md).
+
 ## Decisions (rev 2, 2026-12-17)
 - **Built-in features only.** No streamed or app-rendered effects: they might wear the
-  keyboard's flash, and the owner does not want that risk. Dropped: E3 (host-rendered
+  keyboard's flash, and the author does not want that risk. Dropped: E3 (host-rendered
   gradients), E4 (key events, ripple over a background via the app), S4 (key event spike),
   the replug persistence test and the fps cap. The key-capture privacy question goes away with them.
 - **No firmware modification.** Closed firmware, unknown MCU, undocumented bootloader,
@@ -17,12 +21,12 @@
 
 - **Legal hygiene:** only MIT-compatible, clean-room sources (see `spike-1.md`). No vendor installer data, no GPL tables.
 - **Done, negative:** two-colour experiment (docs/spike-1.md): the keyboard ignores a second colour in the packet.
-- **Preview:** animated approximation of each effect (owner: "will look cool"). Reactive modes react to mouse clicks on the preview keys.
+- **Preview:** animated approximation of each effect (author: "will look cool"). Reactive modes react to mouse clicks on the preview keys.
 
 - **E2a done (2026-12-18):** the drawing is a full-size ANSI layout (109 keys with the Cherry, Fn, calculator and media keys), every key has a name and its USB HID
   usage id (public standard). Spike S2 should therefore only have to produce HID usage -> lighting slot; `buildFrame`
   already consumes such a `SlotMap`. Until it exists, per-key Apply is disabled in the UI.
-- Whole keyboard stays the default tab; Per key is the toggle (owner decision).
+- Whole keyboard stays the default tab; Per key is the toggle (author decision).
 
 Remaining plan: S1 (firmware modes) -> S2 (index map, read-only) -> E1 (firmware effects UI)
 -> E2 (per-key editor, game mode, static multi-colour gradients) -> E5 optional.

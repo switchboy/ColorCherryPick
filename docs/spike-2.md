@@ -1,7 +1,7 @@
 # Spike S2: the keyboard's own key table (read-only)
 
 Date: 2026-12-18. Device: CHERRY MX BOARD 2.0S FL RGB (046a:00c4), US layout, firmware unknown.
-Written with the owner present. **Read-only:** the lighting did not change.
+Written with the author present. **Read-only:** the lighting did not change.
 
 ## What was sent
 Start, one info query (command 0x03), 7x GetKeymap (0x07), 3x GetKeyIndexes (0x1B), end. These are the
@@ -32,20 +32,20 @@ len 0x2a @ 0x150 (378 bytes); 0x1B len 0x38 @ 0x00 0x38 and len 0x0e @ 0x70 (126
 - Extra slots that our ANSI drawing does not have: ISO/JIS positions (0x64, 0x8b, 0x8a, 0x88, 0x32, 0x87, 0x89, 0x85)
   and what look like media keys (slots 108, 114, 120).
 
-## S2b: per-key writes verified on the real keyboard (same day, owner watching)
+## S2b: per-key writes verified on the real keyboard (same day, author watching)
 Method: our own `HidrawBackend::applyFrame` (the vendor sequence: start, set-animation(Custom), trailer, end, then
 7 SetCustomLED chunks), one frame per test, lighting only the named slots. Every frame returned OK, **all 11 packets
 including the 7 data chunks were echoed**, so the sequence is accepted and the echo assumption holds. After the tests
 the keyboard was put back on static green with `applyEffect`, which replaces the custom frame.
 
-| Frame | Slots lit | Expected from the table | Seen by the owner |
+| Frame | Slots lit | Expected from the table | Seen by the author |
 |---|---|---|---|
 | 1 | 14 9 15 21, red | W A S D | exactly W A S D, rest dark |
 | A | 89 94 95 101 green; 0 and 124 blue; 41 white | arrows; Esc and numpad Enter; space bar | all as expected, nothing else lit |
 | B | 47 yellow; 71 magenta; 6 cyan; 102 orange | RWin; (a0 01 00); (a0 03 00); special | three keys lit: a calculator key, the Fn key, the Cherry key. **Misattributed at the time**: the calculator key was matched to the yellow label, but it was lit by slot 102 (orange); see the correction below |
 | C | 108 pink; 114 lime; 120 purple; 10 35 53 59 75 76 87 123 white | media keys?; ISO/JIS | Previous (above `/`), Play/Pause (above `*`), Next (above `-`) on the numpad; **no white at all** |
 
-(The owner's report called the first colour "purple"; read as pink because pink, lime, purple were lit in that order.)
+(The author's report called the first colour "purple"; read as pink because pink, lime, purple were lit in that order.)
 
 Conclusions:
 - The keyboard's key table is a correct map from slot to key for every key tested (11 typing keys across both ends of the matrix).
@@ -56,7 +56,7 @@ Conclusions:
 - Writes: per-key frames work. They write keyboard memory, as the vendor tool does, so the UI sends one per Apply.
 
 ## Correction: the calculator key is slot 102, slot 47 has no LED (found through the app)
-The owner reported that the calculator key did not light when painted in the app. Single-slot frames then showed
+The author reported that the calculator key did not light when painted in the app. Single-slot frames then showed
 that slot 47 lit **nothing** in red, in green or in yellow, while **slot 102 alone in red lit the calculator key**.
 What went wrong in S2b: frame B lit four slots at once; three keys lit; the calculator key (really slot 102, orange)
 was matched by eye to the yellow label of slot 47, and "orange: not found" was recorded. The tests then encoded the
@@ -66,7 +66,7 @@ like the media keys (`b6` Previous, `cd` Play/Pause, `b5` Next); (3) the matrix 
 (column 17, row 0) IS where the key is, so the earlier remark that matrix positions are not physical was wrong.
 Slot 47 is listed as RWin, there is no such key, and it has no LED.
 
-## Verified later through the app (owner, 2026-12-18)
+## Verified later through the app (author, 2026-12-18)
 - Per-key Apply from the app is a 1:1 copy of the on-screen picture to the keyboard.
 - The brightness slider scales the whole per-key frame (brightness is global, not per key).
 

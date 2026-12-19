@@ -1,7 +1,7 @@
 # Spike S1: built-in firmware effects on a 046a:00c4
 
 Date: 2026-12-17. Each mode was sent through our own `HidrawBackend::applyEffect`
-(`Effect{mode, colour, speed, rainbow, brightness}`) and judged by the keyboard owner.
+(`Effect{mode, colour, speed, rainbow, brightness}`) and judged by the keyboard author.
 All parameters below were medium speed (2) and high brightness (3).
 
 | Mode | Byte | Result | Uses colour | Rainbow flag |
@@ -11,9 +11,9 @@ All parameters below were medium speed (2) and high brightness (3).
 | Breathing | 0x02 | whole keyboard fades bright and dark in one solid colour | yes | not tried |
 | Rolling | 0x0A | rainbow moving **down**; ignores the colour | ignored | n/a |
 | Curve | 0x0C | colour sweeps left to right, then right to left one row lower (snake) | yes | not tried |
-| Scan | 0x0F | colour moving diagonally, corner to corner, **bouncing back and forth** (owner correction) | yes | not tried |
+| Scan | 0x0F | colour moving diagonally, corner to corner, **bouncing back and forth** (author correction) | yes | not tried |
 | Radiation | 0x12 | **reactive.** Pressed key's **row only** lights, ripples outward along it, other keys dark, a dark wave follows behind the front | yes | not tried |
-| Ripples | 0x13 | **reactive.** Spreads from the pressed key over **all rows** to the keyboard edge, faster than Radiation, other keys dark, lit area **stays lit until the ripple reaches the end of the keyboard, then fades out**; ripple speed and fade follow the speed setting (owner correction) | yes | not tried |
+| Ripples | 0x13 | **reactive.** Spreads from the pressed key over **all rows** to the keyboard edge, faster than Radiation, other keys dark, lit area **stays lit until the ripple reaches the end of the keyboard, then fades out**; ripple speed and fade follow the speed setting (author correction) | yes | not tried |
 | SingleKey | 0x15 | **reactive.** Only the pressed key lights, **slow fade-out**, others dark | yes | not tried |
 | Static | 0x03 | solid colour (verified earlier) | yes | n/a |
 
@@ -29,7 +29,7 @@ All parameters below were medium speed (2) and high brightness (3).
 - Whether speed has a visible effect in every mode that supports it (only medium was tried).
 - Whether brightness works the same in every mode.
 - Rainbow flag on modes other than Wave.
-- The six unofficial modes were tried one at a time on a 046a:00c4 (owner watching, standard effect packet, only the mode
+- The six unofficial modes were tried one at a time on a 046a:00c4 (author watching, standard effect packet, only the mode
   byte changed, acknowledged by the keyboard every time): radar 0x04, vortex 0x05, fire 0x06, stars 0x07, rain 0x0B and
   wave-mid 0x0E. **None of them does anything on this model**: the keyboard keeps showing the previous picture. A
   following official effect (Static) was applied normally, so the keyboard was still listening. Conclusion: they are not
@@ -60,7 +60,7 @@ MX 3.1 manual, which lists the same built-in effects.
 Conclusion: effects are one colour or the firmware rainbow. A second colour is not offered by
 the vendor and is not expected to work.
 
-**Tested on a 046a:00c4 (owner watching, owner approved this one departure from "known packet shapes only"):** a standard
+**Tested on a 046a:00c4 (author watching, author approved this one departure from "known packet shapes only"):** a standard
 effect transaction in which only bytes 17..19 of the animation packet (always zero in vendor traffic, right after the
 colour at 14..16) held a second colour, checksum recomputed, nothing else changed. Breathing (red + blue) showed red only;
 Curve (red + green) showed red only. The keyboard acknowledged both and showed the new effect, so it was listening: it
@@ -68,12 +68,12 @@ simply ignores those bytes. **Conclusion: effects take one colour or the firmwar
 Not tried on other models.
 
 ## Key index map (spike S2): clean-room sources only
-Decision (owner): **do not download or extract Cherry's installer.** Its licence terms are
+Decision (author): **do not download or extract Cherry's installer.** Its licence terms are
 unknown to us and copying their layout or skin data into an MIT project is a legal risk.
 Allowed sources:
 1. The keyboard's own read-only answers (`GetKeymap` 0x07, `GetKeyIndexes` 0x1B), which should
    give a HID usage per key index. HID usage names come from the public USB HID usage tables.
-2. Empirical checks on the owner's keyboard: light one slot, the owner says which key lit.
+2. Empirical checks on the author's keyboard: light one slot, the author says which key lit.
 3. Our own key geometry for the preview, drawn by us.
 Not allowed: copying code or data tables from GPL projects (OpenRGB is GPL-2.0) or from vendor software.
 The two-colour experiment was done afterwards, see above.

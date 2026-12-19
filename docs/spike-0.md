@@ -66,7 +66,7 @@ Sequence for one change:
 - Brightness range: CLI offers off/low/medium/high/full; confirm byte values.
 - Descriptor detail: the control node is the hidraw of interface 1 whose report
   descriptor has report id 4 under usage page 0xFF1C (id 5 also exists there).
-- ~~Does the keyboard persist~~ **Yes, lighting survives unplug and replug** (owner, 2026-12-18); the app never needs to reapply on start.
+- ~~Does the keyboard persist~~ **Yes, lighting survives unplug and replug** (author, 2026-12-18); the app never needs to reapply on start.
 - (old wording) Does the keyboard persist the setting across power cycles, or must we reapply?
 - Behaviour when the device is unplugged mid transaction.
 
@@ -95,4 +95,4 @@ reflect keyboard activity), and best-effort send TransactionEnd after a mismatch
 
 ## Can the current lighting be read back? (2026-12-18)
 No, not with any read command we know. The replies to 0x03, GetKeymap and GetKeyIndexes were byte for byte identical in five lighting
-states (static green, wave, breathing, per-key, static again). The app therefore saves what it last applied (see docs/PROPOSAL.md).
+states (static green, wave, breathing, per-key, static again). The app therefore saves what it last applied (see docs/history/PROPOSAL.md).

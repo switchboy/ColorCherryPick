@@ -25,7 +25,7 @@ constexpr double kPreviewWidth = 22.5;
 constexpr double kPreviewHeight = 6.0;
 
 // The box around the keys that are drawn. The full drawing is kPreviewWidth x kPreviewHeight; a layout with fewer keys
-// (docs/MULTI-MODEL-PROPOSAL.md) has a smaller box, and everything that depends on "the whole keyboard" uses it.
+// (docs/history/MULTI-MODEL-PROPOSAL.md) has a smaller box, and everything that depends on "the whole keyboard" uses it.
 struct LayoutBounds {
     double minX = 0, minY = 0, maxX = kPreviewWidth, maxY = kPreviewHeight;
     double width() const { return maxX - minX; }

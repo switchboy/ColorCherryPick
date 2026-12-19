@@ -2,7 +2,7 @@
 # with the model table.
 #
 # ColorCherryPick: let the logged-in user (uaccess) talk to the lighting interface of the supported
-# Cherry keyboards (docs/MULTI-MODEL-PROPOSAL.md).
+# Cherry keyboards (docs/history/MULTI-MODEL-PROPOSAL.md).
 #
 # Scope, deliberately narrow:
 #   - only the models of the table that the app supports (verified or probable), not boards without

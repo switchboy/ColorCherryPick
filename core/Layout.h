@@ -1,7 +1,7 @@
 #pragma once
 
 // Which keys of our drawing the connected keyboard actually has, and which lighting slot each one uses, derived from
-// the keyboard's own key table (docs/MULTI-MODEL-PROPOSAL.md). The drawing itself (previewKeys()) stays the one master
+// the keyboard's own key table (docs/history/MULTI-MODEL-PROPOSAL.md). The drawing itself (previewKeys()) stays the one master
 // list, so key indices never change; a layout only says which of them are visible and where they send their colour.
 
 #include <cstddef>
