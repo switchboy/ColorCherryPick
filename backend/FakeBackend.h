@@ -18,6 +18,13 @@ public:
         proto::Brightness brightness;
     };
 
+    std::vector<DeviceInfo> availableDevices() const override {
+        std::lock_guard<std::mutex> l(m_mutex);
+        return m_available.empty() ? std::vector<DeviceInfo>{m_device} : m_available;
+    }
+    void selectDevice(const std::string &port) override { std::lock_guard<std::mutex> l(m_mutex); m_selectedPort = port; }
+    // Several keyboards: open() opens the selected one (or the first).
+    void setAvailableDevices(std::vector<DeviceInfo> devices) { std::lock_guard<std::mutex> l(m_mutex); m_available = std::move(devices); }
     Status open() override;
     void close() override;
     bool isOpen() const override { return m_open; }
@@ -58,6 +65,8 @@ private:
     mutable std::mutex m_mutex; // guards everything below except m_open and m_present
     bool m_open = false;       // worker thread only
     bool m_deviceKnown = true;
+    std::vector<DeviceInfo> m_available; // empty: just m_device
+    std::string m_selectedPort;
     int m_frameFailures = 0;
     bool m_failEffects = false;
     std::function<void(FakeBackend &)> m_onFrameFailure;

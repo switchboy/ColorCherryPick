@@ -104,6 +104,21 @@ private slots:
         b.close();
         QVERIFY(!b.device().has_value());
     }
+    void aFakeHasOneKeyboardUnlessToldOtherwiseAndCanSelectBetweenSeveral() {
+        FakeBackend b;
+        QCOMPARE(b.availableDevices().size(), std::size_t(1));
+        b.setAvailableDevices({{0x046a, 0x00C4, "port-a"}, {0x046a, 0x00B7, "port-b"}});
+        QCOMPARE(b.availableDevices().size(), std::size_t(2));
+        b.selectDevice("port-b");
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00B7));
+        b.close();
+        b.selectDevice("port-zzz"); // not there: never another one
+        QCOMPARE(b.open().code(), ErrorCode::DeviceNotFound);
+        b.selectDevice("");
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00C4)); // the first
+    }
     void missingDeviceFailsOpen() {
         FakeBackend b;
         b.setDevicePresent(false);

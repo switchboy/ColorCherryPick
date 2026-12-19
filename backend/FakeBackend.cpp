@@ -8,6 +8,18 @@ Status FakeBackend::open() {
     if (m_open) return Status::success();
     if (!m_present)
         return Status::failure(ErrorCode::DeviceNotFound, "fake: no keyboard present");
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_available.empty()) {
+            const DeviceInfo *chosen = nullptr;
+            for (const DeviceInfo &d : m_available)
+                if (m_selectedPort.empty() || d.port == m_selectedPort) { chosen = &d; break; }
+            if (!chosen) return Status::failure(ErrorCode::DeviceNotFound, "fake: the selected keyboard is not connected");
+            m_device = *chosen;
+        } else if (!m_selectedPort.empty() && m_device.port != m_selectedPort) {
+            return Status::failure(ErrorCode::DeviceNotFound, "fake: the selected keyboard is not connected");
+        }
+    }
     m_open = true;
     return Status::success();
 }

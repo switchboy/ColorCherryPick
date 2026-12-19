@@ -30,7 +30,18 @@ public slots:
         const Status s = m_backend->open();
         if (s.ok()) announceDevice();
         else { m_layoutPid = -1; m_tableOk = false; }
+        listDevices();
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
+    }
+
+    // The user chose a keyboard: start over with that one. Everything learned about the previous connection is dropped.
+    void selectDevice(const QString &port) {
+        if (!m_backend) return fail();
+        m_backend->close();
+        m_backend->selectDevice(port.toStdString());
+        m_layoutPid = -1;
+        m_tableOk = false;
+        connectDevice();
     }
 
     void applyEffect(const ccp::proto::Effect &effect) {
@@ -79,6 +90,7 @@ public slots:
         const Status s = m_backend->open();
         if (s.ok()) announceDevice();
         else { m_layoutPid = -1; m_tableOk = false; } // gone: read the table again when a keyboard comes back
+        listDevices();
         emit probed(m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -90,10 +102,24 @@ signals:
     void refused(const QString &reason);          // the model is not one we may write to: nothing was sent
     void deviceSeen(int vendorId, int productId);
     void layoutRead(const ccp::DrawnLayout &layout);
+    void devicesSeen(const QVariantList &devices);
     // A per-key picture for a model that has not been confirmed: held back, nothing written.
     void confirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
 
 private:
+    // Which keyboards are there right now (read-only discovery): the UI offers a choice when there are several.
+    void listDevices() {
+        QVariantList list;
+        for (const DeviceInfo &d : m_backend->availableDevices()) {
+            QVariantMap m;
+            m["name"] = QString::fromStdString(describeDevice(d.productId).name);
+            m["port"] = QString::fromStdString(d.port);
+            m["pid"] = d.productId;
+            list.append(m);
+        }
+        emit devicesSeen(list);
+    }
+
     // THE RULE FOR FAILURES (backend/KeyboardBackend.h): a backend never closes itself, so after any failed call it is closed
     // here. The next attempt starts from a fresh open.
     Status closeIfFailed(Status s) {
@@ -238,11 +264,14 @@ KeyboardController::KeyboardController(BackendFactory factory, int pollIntervalM
     qRegisterMetaType<ccp::FrameRequest>("ccp::FrameRequest");
     qRegisterMetaType<ccp::DrawnLayout>("ccp::DrawnLayout");
     qRegisterMetaType<QList<int>>("QList<int>");
+    qRegisterMetaType<QVariantList>("QVariantList");
     m_worker->moveToThread(&m_thread);
     connect(this, &KeyboardController::requestConnect, m_worker, &BackendWorker::connectDevice);
     connect(this, &KeyboardController::requestApply, m_worker, &BackendWorker::applyEffect);
     connect(this, &KeyboardController::requestApplyFrame, m_worker, &BackendWorker::applyFrame);
     connect(this, &KeyboardController::requestProbe, m_worker, &BackendWorker::probeDevice);
+    connect(this, &KeyboardController::requestSelectDevice, m_worker, &BackendWorker::selectDevice);
+    connect(m_worker, &BackendWorker::devicesSeen, this, &KeyboardController::onDevicesSeen);
     connect(this, &KeyboardController::requestConfirmModels, m_worker, &BackendWorker::confirmModels);
     connect(m_worker, &BackendWorker::confirmationRequested, this, &KeyboardController::onConfirmationRequested);
     connect(m_worker, &BackendWorker::finished, this, &KeyboardController::onFinished);
@@ -282,6 +311,31 @@ void KeyboardController::reconnect() {
     if (m_busy) return;
     setBusy(true);
     emit requestConnect();
+}
+
+void KeyboardController::selectDevice(const QString &port) {
+    if (m_busy) return;
+    m_selectedPort = port;
+    cancelConfirmation();       // the question belonged to the other keyboard
+    setLastFailed(std::nullopt); // and so did a failed picture
+    m_lastSeenPid = 0;
+    setBusy(true);
+    emit devicesChanged();
+    emit requestSelectDevice(port);
+}
+
+void KeyboardController::onDevicesSeen(const QVariantList &devices) {
+    // With several keyboards the label carries the port, so two of one model can be told apart.
+    QVariantList list;
+    for (const QVariant &v : devices) {
+        QVariantMap m = v.toMap();
+        m["label"] = devices.size() > 1 ? QString("%1 (%2)").arg(m.value("name").toString(), m.value("port").toString())
+                                        : m.value("name").toString();
+        list.append(m);
+    }
+    if (list == m_devices) return;
+    m_devices = list;
+    emit devicesChanged();
 }
 
 namespace {

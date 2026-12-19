@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 #include <utility>
 
 #include "core/KeyTable.h"
@@ -37,8 +38,11 @@ enum class ErrorCode {
 
 // Which USB device is open. The product id is what the model table is keyed by.
 struct DeviceInfo {
-    std::uint16_t vendorId = 0;
-    std::uint16_t productId = 0;
+    DeviceInfo(std::uint16_t vendor = 0, std::uint16_t product = 0, std::string usbPort = {})
+        : vendorId(vendor), productId(product), port(std::move(usbPort)) {}
+    std::uint16_t vendorId;
+    std::uint16_t productId;
+    std::string port; // the physical USB port (for example "usb-0000:0a:00.3-2"): tells two keyboards of one model apart
 };
 
 class Status {
@@ -64,6 +68,13 @@ private:
 class KeyboardBackend {
 public:
     virtual ~KeyboardBackend() = default;
+
+    // Every keyboard this backend could open right now (read-only discovery; opens nothing, sends nothing).
+    virtual std::vector<DeviceInfo> availableDevices() const = 0;
+
+    // Chooses which keyboard open() opens, by its port; "" means the first one found. A chosen keyboard that is not connected
+    // makes open() fail with DeviceNotFound: it is NEVER replaced by another keyboard. Takes effect at the next open().
+    virtual void selectDevice(const std::string &port) = 0;
 
     // Finds and opens the keyboard. Calling it while already open succeeds and
     // changes nothing.

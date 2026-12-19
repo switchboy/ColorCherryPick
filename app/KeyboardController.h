@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <QThread>
+#include <QVariantList>
 #include <QTimer>
 
 #include <functional>
@@ -49,6 +50,9 @@ class KeyboardController : public QObject {
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY deviceChanged)
     Q_PROPERTY(QString deviceStatus READ deviceStatus NOTIFY deviceChanged) // verified / not verified / unsupported
     Q_PROPERTY(QString deviceNote READ deviceNote NOTIFY deviceChanged)
+    // Every keyboard that could be controlled, as [{name, port, pid, label}], and the one the user chose ("" = the first).
+    Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
+    Q_PROPERTY(QString selectedPort READ selectedPort NOTIFY devicesChanged)
 
 public:
     using BackendFactory = std::function<std::unique_ptr<KeyboardBackend>()>;
@@ -67,6 +71,8 @@ public:
     QString deviceName() const { return m_deviceName; }
     QString deviceStatus() const { return m_deviceStatus; }
     QString deviceNote() const { return m_deviceNote; }
+    QVariantList devices() const { return m_devices; }
+    QString selectedPort() const { return m_selectedPort; }
 
     // Static colour; brightness 0 (off) .. 4 (full). Opens the device first if needed.
     // If a request is already running, the newest one waits and replaces any older waiting one.
@@ -89,6 +95,9 @@ public:
     // Models (product ids) the user confirmed in an earlier run.
     void setConfirmedModels(const std::set<int> &pids);
     Q_INVOKABLE void reconnect();
+    // Chooses which keyboard is controlled and connects to it. The chosen keyboard is never silently replaced by another one:
+    // if it is unplugged, nothing is written anywhere. Ignored while a request is running.
+    Q_INVOKABLE void selectDevice(const QString &port);
     // Sends the last failed Apply again (opening the device first if needed). No-op if none.
     Q_INVOKABLE void retry();
 
@@ -99,6 +108,7 @@ signals:
     void problemChanged();
     void canRetryChanged();
     void deviceChanged();
+    void devicesChanged();
     void confirmationNeeded(const QString &modelName);
     void confirmationCancelled();
     void modelConfirmed(int productId); // remember it (the app stores the id)
@@ -114,6 +124,7 @@ signals:
     void requestApply(const ccp::proto::Effect &effect);
     void requestApplyFrame(const ccp::FrameRequest &request);
     void requestProbe();
+    void requestSelectDevice(const QString &port);
     void requestConfirmModels(const QList<int> &pids);
 
 private slots:
@@ -122,6 +133,7 @@ private slots:
     void onRefused(const QString &reason);
     void onConfirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
     void onDeviceSeen(int vendorId, int productId);
+    void onDevicesSeen(const QVariantList &devices);
     void onLayoutRead(const ccp::DrawnLayout &layout) { emit layoutChanged(layout); }
     void pollTick();
 
@@ -152,6 +164,8 @@ private:
     bool m_lastProblem = true;
     QString m_errorText;
     QString m_deviceName, m_deviceStatus, m_deviceNote;
+    QVariantList m_devices;
+    QString m_selectedPort;
     int m_devicePid = 0;     // the model of the connected keyboard (0: none)
     int m_awaitingPid = 0;   // the model the waiting picture is for
     int m_lastSeenPid = 0;   // the last model seen, kept across a disconnect, to drop a stale Retry

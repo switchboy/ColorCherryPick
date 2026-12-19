@@ -29,6 +29,8 @@ public:
     HidrawBackend(const HidrawBackend &) = delete;
     HidrawBackend &operator=(const HidrawBackend &) = delete;
 
+    std::vector<DeviceInfo> availableDevices() const override;
+    void selectDevice(const std::string &port) override { m_selectedPort = port; }
     Status open() override;
     void close() override;
     bool isOpen() const override { return m_fd >= 0; }
@@ -58,6 +60,7 @@ private:
     Options m_options;
     int m_fd = -1;
     std::optional<DeviceInfo> m_device; // set by the default opener
+    std::string m_selectedPort;         // "" = the first keyboard found
 };
 
 } // namespace ccp

@@ -29,13 +29,21 @@ bool parseHexField(const std::string &text, unsigned long max, unsigned long &ou
     return end == text.c_str() + text.size() && out <= max;
 }
 
-// Parses "HID_ID=0003:0000046A:000000C4" from a uevent file. Only USB devices (bus 3) are accepted: a Bluetooth or
-// virtual device that reports the same ids would be sent USB-shaped packets.
-bool readHidId(const fs::path &uevent, std::uint16_t &vendor, std::uint16_t &product) {
+// Parses "HID_ID=0003:0000046A:000000C4" (and "HID_PHYS=usb-0000:0a:00.3-2/input1", which comes after it in the file) from a
+// uevent file. Only USB devices (bus 3) are accepted: a Bluetooth or virtual device that reports the same ids would be sent
+// USB-shaped packets. `port` is the physical USB port without the "/inputN" suffix, or empty.
+bool readHidId(const fs::path &uevent, std::uint16_t &vendor, std::uint16_t &product, std::string &port) {
     std::ifstream in(uevent);
     std::string line;
+    bool haveId = false;
     while (std::getline(in, line)) {
-        if (line.rfind("HID_ID=", 0) != 0) continue;
+        if (line.rfind("HID_PHYS=", 0) == 0) {
+            port = line.substr(9);
+            const auto slash = port.rfind("/input"); // "usb-0000:0a:00.3-2/input1" -> "usb-0000:0a:00.3-2"
+            if (slash != std::string::npos) port.erase(slash);
+            continue;
+        }
+        if (line.rfind("HID_ID=", 0) != 0 || haveId) continue;
         const std::string value = line.substr(7);
         const auto a = value.find(':');
         const auto b = a == std::string::npos ? a : value.find(':', a + 1);
@@ -47,9 +55,9 @@ bool readHidId(const fs::path &uevent, std::uint16_t &vendor, std::uint16_t &pro
         if (bus != kBusUsb) return false;
         vendor = static_cast<std::uint16_t>(v);
         product = static_cast<std::uint16_t>(p);
-        return true;
+        haveId = true;
     }
-    return false;
+    return haveId;
 }
 
 // At most kMaxDescriptorBytes: sysfs is the kernel's, but the root is configurable and the worker thread reads it.
@@ -75,7 +83,7 @@ std::vector<HidrawNode> findCherryControlNodes(const DiscoveryPaths &paths) {
         if (name.rfind("hidraw", 0) != 0) continue;
 
         HidrawNode node;
-        if (!readHidId(entry.path() / "device" / "uevent", node.vendorId, node.productId)) continue;
+        if (!readHidId(entry.path() / "device" / "uevent", node.vendorId, node.productId, node.port)) continue;
         if (node.vendorId != kCherryVendorId) continue;
 
         const auto descriptor = readFile(entry.path() / "device" / "report_descriptor");

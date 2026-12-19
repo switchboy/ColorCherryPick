@@ -27,6 +27,7 @@ class TstKeyboardController : public QObject {
     PerKeyEditor m_editor;
     std::atomic<int> m_pid{0x00C4}; // the product id the fake keyboard reports
     std::atomic<bool> m_withTable{false}; // does the fake keyboard answer the key table query?
+    std::vector<DeviceInfo> m_available; // if not empty: the keyboards the fake offers
     std::vector<std::optional<KeyTable>> m_sequence; // if not empty: the successive answers to the key table query
 
     KeyboardController::BackendFactory factory() {
@@ -34,6 +35,7 @@ class TstKeyboardController : public QObject {
             auto fake = std::make_unique<FakeBackend>();
             fake->setDevicePresent(m_present);
             fake->setDevice({0x046a, static_cast<std::uint16_t>(m_pid.load())});
+            if (!m_available.empty()) fake->setAvailableDevices(m_available);
             if (!m_sequence.empty()) fake->setKeyTableSequence(m_sequence);
             if (m_withTable) fake->setKeyTable(*parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4));
             m_fake = fake.get();
@@ -42,7 +44,7 @@ class TstKeyboardController : public QObject {
     }
 
 private slots:
-    void init() { m_fake = nullptr; m_present = true; m_pid = 0x00C4; m_withTable = true; }
+    void init() { m_fake = nullptr; m_present = true; m_pid = 0x00C4; m_withTable = true; m_available.clear(); }
 
     void connectsOnStartup() {
         KeyboardController c(factory(), 0);
@@ -628,6 +630,58 @@ private slots:
         u.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2); // the keyboard's own effects are fine
         QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1));
         QCOMPARE(askedU.count(), 0);
+    }
+    // ---- more than one keyboard ------------------------------------------------------------------------
+    void oneKeyboardIsListedAndNoChoiceIsNeeded() {
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.devices().size(), 1);
+        QCOMPARE(c.devices().at(0).toMap().value("name").toString(), QString("MX BOARD 2.0S FL RGB"));
+    }
+    void severalKeyboardsAreListedByModelNameAndPort() {
+        m_available = {{0x046a, 0x00C4, "port-a"}, {0x046a, 0x00B7, "port-b"}};
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.devices().size(), 2);
+        const QVariantMap second = c.devices().at(1).toMap();
+        QCOMPARE(second.value("name").toString(), QString("MX BOARD 8.0 TKL RGB"));
+        QCOMPARE(second.value("port").toString(), QString("port-b"));
+        QVERIFY(second.value("label").toString().contains("port-b")); // two of one model stay distinguishable
+    }
+    void selectingAKeyboardConnectsToThatOneAndReadsItsLayoutAgain() {
+        m_available = {{0x046a, 0x00C4, "port-a"}, {0x046a, 0x00B7, "port-b"}};
+        KeyboardController c(factory(), 0);
+        QSignalSpy layouts(&c, &KeyboardController::layoutChanged);
+        QTRY_COMPARE(c.deviceName(), QString("MX BOARD 2.0S FL RGB")); // the first, until chosen otherwise
+        QTRY_COMPARE(layouts.count(), 1);
+        c.selectDevice("port-b");
+        QTRY_COMPARE(c.deviceName(), QString("MX BOARD 8.0 TKL RGB"));
+        QCOMPARE(c.selectedPort(), QString("port-b"));
+        QTRY_COMPARE(layouts.count(), 2); // another keyboard: its own key table
+    }
+    void aWriteGoesToTheSelectedKeyboard() {
+        m_available = {{0x046a, 0x00C4, "port-a"}, {0x046a, 0x00B7, "port-b"}};
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.devices().size(), 2);
+        c.selectDevice("port-b");
+        QTRY_COMPARE(c.deviceName(), QString("MX BOARD 8.0 TKL RGB"));
+        c.setConfirmedModels({0x00B7}); // not what this test is about
+        c.applyPerKey(&redEditor());
+        QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
+        QCOMPARE(m_fake.load()->device()->port, std::string("port-b"));
+    }
+    void ifTheSelectedKeyboardIsUnpluggedNothingIsWrittenToTheOtherOne() {
+        m_available = {{0x046a, 0x00C4, "port-a"}, {0x046a, 0x00B7, "port-b"}};
+        KeyboardController c(factory(), 0);
+        QTRY_COMPARE(c.devices().size(), 2);
+        c.selectDevice("port-b");
+        QTRY_COMPARE(c.deviceName(), QString("MX BOARD 8.0 TKL RGB"));
+        m_fake.load()->setAvailableDevices({{0x046a, 0x00C4, "port-a"}}); // b is unplugged, a is still there
+        m_fake.load()->failNextApply(ErrorCode::IoError); // the open connection to b breaks
+        c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2);
+        QTRY_VERIFY(!c.busy());
+        c.applyEffect(int(proto::Mode::Wave), Qt::blue, false, 2, 2); // retried: must not land on keyboard a
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->applied().empty());
+        QVERIFY2(c.errorText().contains("selected") || !c.connected(), qPrintable(c.errorText()));
     }
     // ---- a key table that looks odd for a known model is read a second time ------------------------------
     static KeyTable realTable() { return *parseKeyTable(testdata::kInfo00c4, testdata::kKeymap00c4, testdata::kIndexes00c4); }

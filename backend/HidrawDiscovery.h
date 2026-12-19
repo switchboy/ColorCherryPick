@@ -13,6 +13,7 @@ struct HidrawNode {
     std::string devPath;      // e.g. /dev/hidraw2
     std::uint16_t vendorId = 0;
     std::uint16_t productId = 0;
+    std::string port; // physical USB port from HID_PHYS without the "/inputN" suffix; empty when the kernel gives none
 };
 
 struct DiscoveryPaths {

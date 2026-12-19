@@ -35,9 +35,11 @@ void writeFile(const QString &path, const Bytes &data) {
     out.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
 }
 
-void addNode(const QString &root, const QString &name, const QString &hidId, const Bytes &desc) {
+void addNode(const QString &root, const QString &name, const QString &hidId, const Bytes &desc,
+             const QString &phys = QString()) {
     const QString dir = root + "/sys/" + name + "/device/";
-    const QByteArray uevent = ("DRIVER=hid-generic\nHID_ID=" + hidId + "\nHID_NAME=x\n").toUtf8();
+    const QByteArray uevent = ("DRIVER=hid-generic\nHID_ID=" + hidId + "\nHID_NAME=x\n" +
+                               (phys.isEmpty() ? QString() : "HID_PHYS=" + phys + "\n")).toUtf8();
     writeFile(dir + "uevent", Bytes(uevent.begin(), uevent.end()));
     writeFile(dir + "report_descriptor", desc);
 }
@@ -277,6 +279,70 @@ private slots:
         QVERIFY2(message.contains("70-cherry-rgb.rules"), qPrintable(message)); // names the file, also useful if it was removed
         QVERIFY2(message.contains("missing") || message.contains("removed"), qPrintable(message));
         QVERIFY2(message.contains("replug"), qPrintable(message));
+    }
+    // ---- which keyboard: the physical USB port identifies it ---------------------------------------------
+    void theUsbPortIsTakenFromHidPhysWithoutTheInterfaceSuffix() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw5", "0003:0000046A:000000C4", kVendorDescriptor, "usb-0000:0a:00.3-2/input1");
+        addNode(root, "hidraw9", "0003:0000046A:000000B7", kVendorDescriptor, "usb-0000:0a:00.3-4/input1");
+        addNode(root, "hidraw7", "0003:0000046A:000000C4", kVendorDescriptor); // no HID_PHYS at all
+        DiscoveryPaths paths{(root + "/sys").toStdString(), (root + "/dev").toStdString()};
+        const auto nodes = findCherryControlNodes(paths);
+        QCOMPARE(nodes.size(), std::size_t(3));
+        QCOMPARE(QString::fromStdString(nodes[0].port), QString("usb-0000:0a:00.3-2")); // hidraw5
+        QCOMPARE(QString::fromStdString(nodes[1].port), QString());                      // hidraw7
+        QCOMPARE(QString::fromStdString(nodes[2].port), QString("usb-0000:0a:00.3-4")); // hidraw9
+    }
+    void theBackendListsEveryKeyboardItCouldOpen() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw5", "0003:0000046A:000000C4", kVendorDescriptor, "usb-0000:0a:00.3-2/input1");
+        addNode(root, "hidraw9", "0003:0000046A:000000B7", kVendorDescriptor, "usb-0000:0a:00.3-4/input1");
+        HidrawBackend::Options o;
+        o.discovery.sysClassHidraw = (root + "/sys").toStdString();
+        o.discovery.devRoot = (root + "/dev").toStdString();
+        HidrawBackend b(o);
+        const auto devices = b.availableDevices();
+        QCOMPARE(devices.size(), std::size_t(2));
+        QCOMPARE(devices[0].productId, std::uint16_t(0x00C4));
+        QCOMPARE(QString::fromStdString(devices[0].port), QString("usb-0000:0a:00.3-2"));
+        QCOMPARE(devices[1].productId, std::uint16_t(0x00B7));
+    }
+    void aSelectedKeyboardIsTheOneThatIsOpenedAndNeverReplacedByAnother() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        addNode(root, "hidraw5", "0003:0000046A:000000C4", kVendorDescriptor, "usb-0000:0a:00.3-2/input1");
+        addNode(root, "hidraw9", "0003:0000046A:000000B7", kVendorDescriptor, "usb-0000:0a:00.3-4/input1");
+        QDir().mkpath(root + "/dev");
+        for (const char *n : {"hidraw5", "hidraw9"}) {
+            QFile node(root + "/dev/" + n);
+            QVERIFY(node.open(QIODevice::WriteOnly));
+        }
+        HidrawBackend::Options o;
+        o.discovery.sysClassHidraw = (root + "/sys").toStdString();
+        o.discovery.devRoot = (root + "/dev").toStdString();
+        o.nodeCheck = [](int, const HidrawNode &) { return true; };
+        HidrawBackend b(o);
+        b.selectDevice("usb-0000:0a:00.3-4"); // the second keyboard
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00B7));
+        b.close();
+        b.selectDevice("usb-0000:0a:00.3-2");
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00C4));
+        b.close();
+        b.selectDevice("usb-0000:0a:00.3-9"); // not connected: NOT replaced by one of the others
+        const Status s = b.open();
+        QCOMPARE(s.code(), ErrorCode::DeviceNotFound);
+        QVERIFY(QString::fromStdString(s.message()).contains("selected"));
+        QVERIFY(!b.isOpen());
+        b.selectDevice(""); // no selection: the first one, as before
+        QVERIFY(b.open().ok());
+        QCOMPARE(b.device()->productId, std::uint16_t(0x00C4));
     }
     void discoveryHandlesMissingSysfs() {
         DiscoveryPaths paths;

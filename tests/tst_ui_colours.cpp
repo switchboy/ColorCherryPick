@@ -412,6 +412,23 @@ private slots:
         emit m_controller->confirmationCancelled(); // the keyboard went away
         QTRY_VERIFY(!dialog->property("visible").toBool());
     }
+    void aKeyboardChoiceAppearsOnlyWhenSeveralAreConnected() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *box = child("deviceBox");
+        QVERIFY(box);
+        QTRY_VERIFY(!m_controller->deviceName().isEmpty());
+        QVERIFY(!box->property("visible").toBool()); // one keyboard: no choice to make
+        m_fake.load()->setAvailableDevices({{0x046a, 0x00C4, "port-a"}, {0x046a, 0x00B7, "port-b"}});
+        m_controller->reconnect(); // the list is refreshed on every connect and poll
+        QTRY_VERIFY(box->property("visible").toBool());
+        QCOMPARE(box->property("count").toInt(), 2);
+        QMetaObject::invokeMethod(box, "activated", Q_ARG(int, 1)); // the user picks the second one
+        QTRY_COMPARE(m_controller->selectedPort(), QString("port-b"));
+        QTRY_COMPARE(m_controller->deviceName(), QString("MX BOARD 8.0 TKL RGB"));
+        QCOMPARE(box->property("currentIndex").toInt(), 1);
+    }
     void theFooterNamesTheKeyboardAndItsStatus() {
         QTRY_VERIFY(!m_controller->deviceName().isEmpty());
         QObject *label = child("deviceLabel");

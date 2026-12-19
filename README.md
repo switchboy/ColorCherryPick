@@ -52,6 +52,11 @@ The model list comes from [cherryrgb-rs](https://github.com/skraus-dev/cherryrgb
 - **Unsupported:** boards without RGB backlight, mice, and any board in service/bootloader mode (the app never writes to those).
 The udev rule is generated from the table (`make udev-rule`); the app shows which model it found and its status.
 
+## More than one keyboard
+If several supported Cherry keyboards are connected, a drop-down in the footer lets you choose which one the app controls
+(two of the same model are told apart by their USB port). The choice lasts for the session. A keyboard you chose that is
+unplugged is never replaced by another one: nothing is written until it is back.
+
 ## One window, no tray
 Starting the app a second time brings the open window forward instead of opening another one (they would both write to the
 keyboard). There is deliberately no tray icon: the keyboard keeps its lighting, so the app only needs to run while you change it.

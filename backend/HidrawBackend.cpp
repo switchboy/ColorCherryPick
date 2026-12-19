@@ -40,9 +40,17 @@ bool nodeIsTheDiscoveredDevice(int fd, const HidrawNode &node) {
            static_cast<std::uint16_t>(info.product) == node.productId;
 }
 
-Status openKeyboard(const DiscoveryPaths &paths, const std::function<bool(int, const HidrawNode &)> &check, int &fd,
-                    std::optional<DeviceInfo> *info) {
-    const auto nodes = findCherryControlNodes(paths);
+Status openKeyboard(const DiscoveryPaths &paths, const std::function<bool(int, const HidrawNode &)> &check,
+                    const std::string &selectedPort, int &fd, std::optional<DeviceInfo> *info) {
+    auto nodes = findCherryControlNodes(paths);
+    if (!selectedPort.empty()) {
+        // The user chose a keyboard: that one or none. It is never swapped for another.
+        nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const HidrawNode &n) { return n.port != selectedPort; }),
+                    nodes.end());
+        if (nodes.empty())
+            return Status::failure(ErrorCode::DeviceNotFound,
+                                   "The keyboard you selected is not connected (" + selectedPort + ")");
+    }
     if (nodes.empty())
         return Status::failure(ErrorCode::DeviceNotFound,
                                "No Cherry keyboard with RGB control found");
@@ -53,7 +61,7 @@ Status openKeyboard(const DiscoveryPaths &paths, const std::function<bool(int, c
         fd = ::open(node.devPath.c_str(), O_RDWR | O_CLOEXEC);
         if (fd >= 0) {
             if (check(fd, node)) {
-                if (info) *info = DeviceInfo{node.vendorId, node.productId};
+                if (info) *info = DeviceInfo{node.vendorId, node.productId, node.port};
                 return Status::success();
             }
             ::close(fd); // someone else's device: never write to it
@@ -88,13 +96,19 @@ HidrawBackend::HidrawBackend(Options options) : m_options(std::move(options)) {
     m_options.timeoutMs = m_options.timeoutMs <= 0 ? 500 : std::min(m_options.timeoutMs, 60000);
     if (!m_options.opener) {
         auto check = m_options.nodeCheck ? m_options.nodeCheck : std::function<bool(int, const HidrawNode &)>(nodeIsTheDiscoveredDevice);
-        m_options.opener = [paths = m_options.discovery, check, info = &m_device](int &fd) {
-            return openKeyboard(paths, check, fd, info);
+        m_options.opener = [paths = m_options.discovery, check, info = &m_device, selected = &m_selectedPort](int &fd) {
+            return openKeyboard(paths, check, *selected, fd, info);
         };
     }
 }
 
 HidrawBackend::~HidrawBackend() { close(); }
+
+std::vector<DeviceInfo> HidrawBackend::availableDevices() const {
+    std::vector<DeviceInfo> devices;
+    for (const HidrawNode &n : findCherryControlNodes(m_options.discovery)) devices.push_back({n.vendorId, n.productId, n.port});
+    return devices;
+}
 
 Status HidrawBackend::open() {
     if (isOpen()) return Status::success();

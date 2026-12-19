@@ -513,6 +513,24 @@ ApplicationWindow {
                 icon.name: "help-about"
                 onClicked: aboutDialog.open()
             }
+            // Several keyboards connected: choose which one to control. With one keyboard this does not appear.
+            ComboBox {
+                id: deviceBox
+                objectName: "deviceBox"
+                visible: root.controller.devices.length > 1
+                enabled: !root.controller.busy
+                model: root.controller.devices
+                textRole: "label"
+                Accessible.name: qsTr("Keyboard")
+                // The chosen port, or the first keyboard until the user chooses.
+                currentIndex: {
+                    const list = root.controller.devices
+                    for (let i = 0; i < list.length; ++i)
+                        if (list[i].port === root.controller.selectedPort) return i
+                    return 0
+                }
+                onActivated: (index) => root.controller.selectDevice(root.controller.devices[index].port)
+            }
             ColumnLayout {
                 spacing: 2
                 Label {

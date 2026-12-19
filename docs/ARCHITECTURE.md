@@ -25,7 +25,8 @@ Dependencies point one way: `app` -> `backend` -> `core`. Tests link the layer t
 ### backend/
 - `KeyboardBackend`: a small blocking interface (`open`, `close`, `applyEffect`, `applyFrame`, `readKeyTable`, `device`). A backend
   never closes itself: after any failed call the caller closes it and opens again (the worker does).
-- `HidrawBackend`: finds the node (vendor page 0xFF1C, report id 4), checks the opened fd is still that device, writes a
+- `HidrawBackend`: finds the node (vendor page 0xFF1C, a report id 4 of 8 bits x 63 as Output and Input), can list every
+  keyboard and open the one the user chose (identified by its physical USB port), checks the opened fd is still that device, writes a
   packet and waits for its echo, skipping reports of other ids without looking at them.
 - `FakeBackend`: in memory, thread safe, for tests and `--fake-backend`.
 
@@ -56,6 +57,7 @@ Dependencies point one way: `app` -> `backend` -> `core`. Tests link the layer t
 | Reports of other kinds on the node are never inspected or logged | `HidrawBackend::readOwnReport` skips them unread; error messages carry only header bytes of our own channel | `tst_hidraw_backend` |
 | A picture that fails half way never stays on the keyboard as a mix | `HidrawBackend` reports `ErrorCode::PartialFrame`; the worker writes the picture again up to three times (through the model gate every time), then switches the lights off with a static, black, brightness-off effect and reports it. Simulated tests only. | `tst_keyboard_controller`, `tst_hidraw_backend` |
 | A bit flipped in a key table read does not misplace keys | the reply checksum covers only the header, so for a known model (the 00c4) a table that does not match the confirmed slot map, and any failed first read, is read again: up to three reads, the first table that comes up twice is taken as the truth, three different answers mean "unreadable". Unknown models are read once. | `tst_keyboard_controller`, `tst_key_table` |
+| With several keyboards, writes go to the one the user chose and never to another | `selectDevice(port)`: a chosen keyboard that is not connected makes `open()` fail; nothing falls back to another one. Selection lasts for the session. | `tst_hid_discovery`, `tst_fake_backend`, `tst_keyboard_controller` |
 | The opened node is the device that was discovered | `HIDIOCGRAWINFO` check after `open()` | `tst_hid_discovery` |
 | User files (model files, saved state, confirmations) are untrusted | size caps, strict parsing, no field can carry a packet or claim "verified" | `tst_model_files`, `tst_state_store`, `tst_confirmed_models` |
 | The model table is not changed while the worker thread reads it | sealed after startup (`freezeModels`) | `tst_models` |
