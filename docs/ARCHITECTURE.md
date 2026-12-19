@@ -53,6 +53,7 @@ Dependencies point one way: `app` -> `backend` -> `core`. Tests link the layer t
 | Per-key pictures on a model this app has not been verified on need a one-time yes | the worker holds the picture back (`needsConfirmation`); the controller asks | `tst_keyboard_controller` |
 | A per-key picture needs the keyboard's own slots (except the 00c4, whose slots were confirmed by eye) | the worker refuses when the key table could not be read | `tst_keyboard_controller` |
 | Reports of other kinds on the node are never inspected or logged | `HidrawBackend::readOwnReport` skips them unread; error messages carry only header bytes of our own channel | `tst_hidraw_backend` |
+| A picture that fails half way never stays on the keyboard as a mix | `HidrawBackend` reports `ErrorCode::PartialFrame`; the worker writes the picture again up to three times (through the model gate every time), then switches the lights off with a static, black, brightness-off effect and reports it. Simulated tests only. | `tst_keyboard_controller`, `tst_hidraw_backend` |
 | The opened node is the device that was discovered | `HIDIOCGRAWINFO` check after `open()` | `tst_hid_discovery` |
 | User files (model files, saved state, confirmations) are untrusted | size caps, strict parsing, no field can carry a packet or claim "verified" | `tst_model_files`, `tst_state_store`, `tst_confirmed_models` |
 | The model table is not changed while the worker thread reads it | sealed after startup (`freezeModels`) | `tst_models` |

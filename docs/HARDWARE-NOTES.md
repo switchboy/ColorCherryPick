@@ -17,6 +17,8 @@ below that says "verified" means: checked by eye on that keyboard, by the author
   keyboard. A second colour in an effect packet is ignored too. See `spike-1.md`.
 
 ## Assumed, not verified
+- The recovery after a per-key picture fails half way (write it again up to three times, then switch the lights off) has
+  only been exercised with simulated devices. Nobody makes a real keyboard fail half way on purpose.
 - Every other model in the table. The list of models, their names and which ones are tested come from cherryrgb-rs'
   compatibility table (MIT). The app marks the boards that table lists as tested "verified" and the rest "not verified";
   none of them has run this app.

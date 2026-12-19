@@ -238,7 +238,11 @@ Status HidrawBackend::sendAll(const proto::Report *first, std::size_t count) {
             // data chunks: a failure there leaves part of the picture written, and nothing known can undo that, so the
             // connection is dropped and the caller is told; applying again rewrites the whole picture.
             windDown(s, i <= 3);
-            if (i > 3) close();
+            if (i > 3) {
+                close();
+                return Status::failure(ErrorCode::PartialFrame,
+                                       "The per-key picture was only partly written (" + s.message() + ")");
+            }
             return s;
         }
     }

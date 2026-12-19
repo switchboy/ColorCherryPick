@@ -27,6 +27,8 @@ enum class ErrorCode {
     ProtocolError,    // device answered, but with an invalid or unexpected report
     InvalidArgument,  // request cannot be sent (for example Mode::Custom via applyEffect)
     Unsupported,      // this backend or device cannot do that
+    PartialFrame,     // a per-key frame failed after its data had started: the keyboard may show a mix of the old and
+                      // new picture; the backend is closed afterwards (message says why)
 };
 
 // Which USB device is open. The product id is what the model table is keyed by.
@@ -78,7 +80,9 @@ public:
 
     // Sets one colour per key. WRITES KEYBOARD MEMORY: call once per user action,
     // never at animation rate. Same error behaviour as applyEffect. If it fails part way through the data chunks the
-    // keyboard may hold a mix of the old and the new picture and the backend closes itself; applying again rewrites it.
+    // keyboard may hold a mix of the old and the new picture: the result is ErrorCode::PartialFrame and the backend closes
+    // itself. The caller decides what to do (the app writes the picture again, up to three times, and then switches the
+    // lights off).
     virtual Status applyFrame(const proto::Frame &frame, proto::Brightness brightness) = 0;
 
     // READ-ONLY. Asks the keyboard for its own key table (which key belongs to which lighting slot) with the

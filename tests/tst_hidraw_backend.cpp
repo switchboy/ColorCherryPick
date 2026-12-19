@@ -34,6 +34,7 @@ enum class Mode {
     KeyTableWrongCommand, // answers a keymap query as if it were another command
     KeyTableDiesHalfway,  // answers the first 5 packets, then nothing
     WrongEchoAtChunk,     // echoes everything, except the 6th packet (a data chunk) gets a wrong reply
+    SilentFromChunk,      // echoes the first 6 packets, then goes quiet (in the middle of the data chunks)
     FloodThenEcho,        // a backlog of foreign reports is waiting when the connection opens
     LateWrongEchoThenEnd, // the first packet's reply is wrong AND late; the end echo comes promptly
 };
@@ -135,6 +136,7 @@ class TstHidrawBackend : public QObject {
                         if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
                         continue;
                     }
+                    if (mode == Mode::SilentFromChunk && count > 6) continue;
                     if (mode == Mode::WrongEchoAtChunk && count == 6) {
                         const proto::Report wrong = proto::setTrailer();
                         if (::write(deviceFd, wrong.data(), wrong.size()) < 0) break;
@@ -366,8 +368,25 @@ private slots:
         proto::Frame frame{};
         frame[0] = {1, 2, 3};
         const Status s = b.applyFrame(frame, proto::Brightness::High);
-        QCOMPARE(s.code(), ErrorCode::ProtocolError);
+        QCOMPARE(s.code(), ErrorCode::PartialFrame); // the data had started: the keyboard may show a mix
         QVERIFY(!b.isOpen()); // part of the picture may have been written: do not carry on with this connection
+    }
+    void aKeyboardThatGoesQuietInTheDataChunksIsAPartialFrameToo() {
+        m_mode = Mode::SilentFromChunk;
+        HidrawBackend b(options(60));
+        QVERIFY(b.open().ok());
+        proto::Frame frame{};
+        frame[0] = {1, 2, 3};
+        QCOMPARE(b.applyFrame(frame, proto::Brightness::High).code(), ErrorCode::PartialFrame);
+        QVERIFY(!b.isOpen());
+    }
+    void aFailureBeforeTheDataIsNotAPartialFrame() {
+        m_mode = Mode::SilentAfterFirst; // goes quiet at the second packet: the transaction, not the data
+        HidrawBackend b(options(60));
+        QVERIFY(b.open().ok());
+        const Status s = b.applyFrame(proto::Frame{}, proto::Brightness::High);
+        QVERIFY(!s.ok());
+        QVERIFY(s.code() != ErrorCode::PartialFrame);
     }
     void aTimeoutOfZeroMeansTheDefaultNotInstantFailure() {
         HidrawBackend b(options(0));

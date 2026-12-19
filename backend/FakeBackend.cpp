@@ -31,15 +31,30 @@ Status FakeBackend::applyEffect(const proto::Effect &effect) {
         return Status::failure(ErrorCode::InvalidArgument, "fake: Custom needs applyFrame");
     if (Status s = checkWritable(); !s.ok()) return s;
     std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_failEffects) {
+        m_open = false;
+        return Status::failure(ErrorCode::IoError, "fake: injected effect failure");
+    }
     m_applied.push_back(effect);
     return Status::success();
 }
 
 Status FakeBackend::applyFrame(const proto::Frame &frame, proto::Brightness brightness) {
     if (Status s = checkWritable(); !s.ok()) return s;
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_frames.push_back({frame, brightness});
-    return Status::success();
+    std::function<void(FakeBackend &)> hook;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_frameFailures > 0) {
+            --m_frameFailures;
+            m_open = false; // like the real backend after a failure in the data chunks
+            hook = m_onFrameFailure;
+        } else {
+            m_frames.push_back({frame, brightness});
+            return Status::success();
+        }
+    }
+    if (hook) hook(*this); // outside the lock: the hook may call the setters
+    return Status::failure(ErrorCode::PartialFrame, "fake: injected failure in the data chunks");
 }
 
 Status FakeBackend::readKeyTable(KeyTable &out) {

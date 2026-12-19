@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <vector>
@@ -34,6 +35,14 @@ public:
     void setKeyTable(const KeyTable &table) { std::lock_guard<std::mutex> l(m_mutex); m_keyTable = table; }
     void setDevice(DeviceInfo device) { std::lock_guard<std::mutex> l(m_mutex); m_device = device; } // default 046a:00c4
     void setDeviceKnown(bool known) { std::lock_guard<std::mutex> l(m_mutex); m_deviceKnown = known; } // false: device() has no answer
+    // The next n applyFrame calls fail half way (ErrorCode::PartialFrame, the fake closes itself, nothing is recorded).
+    // `hook` runs right after each such failure, for example to unplug the keyboard or swap the model.
+    void failNextFrames(int n, std::function<void(FakeBackend &)> hook = {}) {
+        std::lock_guard<std::mutex> l(m_mutex);
+        m_frameFailures = n;
+        m_onFrameFailure = std::move(hook);
+    }
+    void failEffects(bool fail) { std::lock_guard<std::mutex> l(m_mutex); m_failEffects = fail; } // every applyEffect fails
     void failNextApply(ErrorCode code) { std::lock_guard<std::mutex> l(m_mutex); m_nextApplyFailure = code; }
     std::vector<proto::Effect> applied() const { std::lock_guard<std::mutex> l(m_mutex); return m_applied; }
     std::vector<AppliedFrame> frames() const { std::lock_guard<std::mutex> l(m_mutex); return m_frames; }
@@ -42,6 +51,9 @@ private:
     mutable std::mutex m_mutex; // guards everything below except m_open and m_present
     bool m_open = false;       // worker thread only
     bool m_deviceKnown = true;
+    int m_frameFailures = 0;
+    bool m_failEffects = false;
+    std::function<void(FakeBackend &)> m_onFrameFailure;
     std::atomic<bool> m_present{true}; // tests flip it from another thread
     std::optional<ErrorCode> m_nextApplyFailure;
     Status checkWritable();

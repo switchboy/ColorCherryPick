@@ -1,6 +1,7 @@
 #include "app/KeyboardController.h"
 
 #include <QMetaObject>
+#include <QThread>
 
 #include "app/PerKeyEditor.h"
 #include "core/Layout.h"
@@ -45,25 +46,25 @@ public slots:
 
     void applyFrame(const ccp::FrameRequest &request) {
         if (!m_backend) return fail();
-        Status s = m_backend->open();
-        if (s.ok()) {
-            announceDevice();
-            if (refuse()) return;
-            // refuse() passed, so the device is known here.
-            const int pid = m_backend->device()->productId;
-            // A per-key picture is placed by the keyboard's own key table. Only the 00c4's slots were confirmed by eye
-            // without it; for any other board whose table could not be read, writing 00c4 slots would be a guess.
-            if (!m_tableOk && pid != kVerifiedSlotsPid) {
-                emit refused(QStringLiteral("This keyboard's key table could not be read, so per-key colours are not "
-                                            "available for it (the keyboard's own effects still work)."));
-                return;
+        Status s = Status::success();
+        if (frameAttempt(request, s) == Attempt::Held) return; // refused or waiting for a yes: already reported
+
+        // A per-key picture that failed after its data had started may leave the keyboard showing a mix of the old and the
+        // new picture. While the keyboard is still there it is written again (the gate runs again every time, so a keyboard
+        // that was swapped meanwhile is judged on its own); if it keeps failing the lights are switched off, so no mix stays.
+        int retries = 0;
+        while (!s.ok() && s.code() == ErrorCode::PartialFrame && retries < kMaxFrameRetries) {
+            ++retries;
+            QThread::msleep(kRetryPauseMs); // let the device settle after the failed connection
+            if (!m_backend->open().ok()) {
+                s = Status::failure(ErrorCode::DeviceNotFound,
+                                    "The keyboard was disconnected while its picture was being written, so it may show a mix of "
+                                    "two pictures. Reconnect it and apply again.");
+                break;
             }
-            if (needsConfirmation(static_cast<std::uint16_t>(pid)) && !m_confirmed.count(pid)) {
-                emit confirmationRequested(pid, QString::fromStdString(describeDevice(static_cast<std::uint16_t>(pid)).name), request);
-                return; // nothing was written
-            }
-            s = m_backend->applyFrame(request.frame, request.brightness);
+            if (frameAttempt(request, s) == Attempt::Held) return;
         }
+        if (!s.ok() && s.code() == ErrorCode::PartialFrame) s = switchLightsOff(retries, s);
         emit finished(s.ok(), m_backend->isOpen(), QString::fromStdString(s.message()));
     }
 
@@ -93,6 +94,48 @@ signals:
     void confirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
 
 private:
+    enum class Attempt { Wrote, Held }; // Held: nothing was written (refused, or waiting for the user's yes); already signalled
+
+    // One try at writing a per-key picture: open, identify, gate, write. `s` is the result of the write when Wrote.
+    Attempt frameAttempt(const ccp::FrameRequest &request, Status &s) {
+        s = m_backend->open();
+        if (!s.ok()) return Attempt::Wrote;
+        announceDevice();
+        if (refuse()) return Attempt::Held;
+        // refuse() passed, so the device is known here.
+        const int pid = m_backend->device()->productId;
+        // A per-key picture is placed by the keyboard's own key table. Only the 00c4's slots were confirmed by eye
+        // without it; for any other board whose table could not be read, writing 00c4 slots would be a guess.
+        if (!m_tableOk && pid != kVerifiedSlotsPid) {
+            emit refused(QStringLiteral("This keyboard's key table could not be read, so per-key colours are not "
+                                        "available for it (the keyboard's own effects still work)."));
+            return Attempt::Held;
+        }
+        if (needsConfirmation(static_cast<std::uint16_t>(pid)) && !m_confirmed.count(pid)) {
+            emit confirmationRequested(pid, QString::fromStdString(describeDevice(static_cast<std::uint16_t>(pid)).name), request);
+            return Attempt::Held; // nothing was written
+        }
+        s = m_backend->applyFrame(request.frame, request.brightness);
+        return Attempt::Wrote;
+    }
+
+    // The picture could not be written completely: switch every light off with an ordinary effect (static, black,
+    // brightness off: a 4 packet transaction that cannot half-write) so the keyboard does not keep a mix of two pictures.
+    Status switchLightsOff(int retries, const Status &failure) {
+        proto::Effect off;
+        off.mode = proto::Mode::Static;
+        off.brightness = proto::Brightness::Off;
+        const QString why = QString::fromStdString(failure.message());
+        const QString tried = QObject::tr("Writing the per-key picture failed %1 times (%2).").arg(retries + 1).arg(why);
+        if (m_backend->open().ok() && m_backend->applyEffect(off).ok())
+            return Status::failure(ErrorCode::PartialFrame,
+                                   (tried + QObject::tr(" The keyboard's lights were switched off so that it does not show a mix of two "
+                                                       "pictures. Press Apply to try again.")).toStdString());
+        return Status::failure(ErrorCode::PartialFrame,
+                               (tried + QObject::tr(" The keyboard could not be switched off either: it may show a mix of two pictures. "
+                                                   "Reconnect it and apply again.")).toStdString());
+    }
+
     void announceDevice() {
         const auto d = m_backend->device();
         if (!d) return;
@@ -133,6 +176,8 @@ private:
     int m_layoutPid = -1; // product id whose key table was read on this connection
     bool m_tableOk = false; // that table was read and is usable
     static constexpr int kVerifiedSlotsPid = 0x00C4; // the one model whose slot map was confirmed on hardware
+    static constexpr int kMaxFrameRetries = 3;       // writes of a half written picture, after the first try
+    static constexpr int kRetryPauseMs = 150;
     std::set<int> m_confirmed; // models whose per-key question was answered yes
 };
 

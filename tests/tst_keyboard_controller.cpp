@@ -649,6 +649,90 @@ private slots:
         c.applyPerKey(&redEditor());
         QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
     }
+    // ---- a picture that fails half way (the keyboard may show a mix of two pictures) ------------------------
+    // Retried while the keyboard is still there; then the lights are switched off with a known effect packet and the user
+    // is told. All of this is simulated: nobody makes a real keyboard fail half way on purpose.
+    void aHalfWrittenPictureIsRetriedAndThenSucceeds() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->failNextFrames(1);
+        c.applyPerKey(&redEditor());
+        QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(!c.problem());
+        QVERIFY(m_fake.load()->applied().empty()); // nothing was switched off
+        QVERIFY(!c.canRetry());
+    }
+    void threeRetriesAreAllowed() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->failNextFrames(3); // the first try and two retries fail, the third retry works
+        c.applyPerKey(&redEditor());
+        QTRY_COMPARE(m_fake.load()->frames().size(), std::size_t(1));
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(!c.problem());
+        QVERIFY(m_fake.load()->applied().empty());
+    }
+    void whenTheRetriesFailTheLightsAreSwitchedOffAndTheUserIsTold() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->failNextFrames(4); // the first try and all three retries
+        c.applyPerKey(&redEditor());
+        QTRY_VERIFY(c.problem());
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->frames().empty());
+        const auto applied = m_fake.load()->applied();
+        QCOMPARE(applied.size(), std::size_t(1));      // exactly one off effect, not a pile of them
+        QCOMPARE(applied[0].mode, proto::Mode::Static);
+        QCOMPARE(applied[0].brightness, proto::Brightness::Off);
+        QVERIFY(applied[0].color == Rgb{});
+        QVERIFY2(c.errorText().contains("switched off"), qPrintable(c.errorText()));
+        QVERIFY(c.canRetry()); // the user can press Retry
+    }
+    void ifTheLightsCannotBeSwitchedOffEitherTheUserIsToldThat() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->failNextFrames(4);
+        m_fake.load()->failEffects(true);
+        c.applyPerKey(&redEditor());
+        QTRY_VERIFY(c.problem());
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->applied().empty());
+        QVERIFY2(c.errorText().contains("could not be switched off"), qPrintable(c.errorText()));
+    }
+    void aKeyboardThatDisappearsMidwayIsNotRetriedAndNothingIsWritten() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->failNextFrames(1, [](FakeBackend &b) { b.setDevicePresent(false); }); // unplugged right after
+        c.applyPerKey(&redEditor());
+        QTRY_VERIFY(c.problem());
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->frames().empty());
+        QVERIFY(m_fake.load()->applied().empty());
+        QVERIFY2(c.errorText().contains("disconnected"), qPrintable(c.errorText()));
+    }
+    void aRetryOnAnotherModelIsRefusedAndNothingMoreIsWrittenToIt() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->failNextFrames(1, [](FakeBackend &b) { b.setDevice({0x046a, 0x00B8}); }); // swapped meanwhile
+        c.applyPerKey(&redEditor());
+        QTRY_VERIFY(c.problem());
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->frames().empty());
+        QVERIFY(m_fake.load()->applied().empty()); // not even the "lights off": that is another board now
+        QVERIFY2(c.errorText().contains("not implemented"), qPrintable(c.errorText()));
+    }
+    void aRetryOnAnUnverifiedModelStopsAndAsks() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        QSignalSpy asked(&c, &KeyboardController::confirmationNeeded);
+        m_fake.load()->failNextFrames(1, [](FakeBackend &b) { b.setDevice({0x046a, 0x00B7}); });
+        c.applyPerKey(&redEditor());
+        QTRY_COMPARE(asked.count(), 1);
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(m_fake.load()->frames().empty());
+        QVERIFY(m_fake.load()->applied().empty());
+    }
     // ---- the paths that used to get past a UI-side check ------------------------------------------------
     void applyingBeforeTheModelIsKnownStillAsksWhenTheBoardAppears() {
         m_pid = 0x00B7;
