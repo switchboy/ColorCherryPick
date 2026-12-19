@@ -106,6 +106,10 @@ public:
     // session and this model only.
     Q_INVOKABLE void enableLooseEcho();
     Q_INVOKABLE void disableLooseEcho();
+    // A ready-made text for a new issue, shaped like .github/ISSUE_TEMPLATE/keyboard-report.md: the model, the status, what was
+    // tried, what went wrong, how the key table was read and the system version. No report contents, paths or names.
+    Q_INVOKABLE QString issueReport() const;
+    Q_INVOKABLE void copyIssueReport(); // puts issueReport() on the clipboard
     Q_INVOKABLE void reconnect();
     // Chooses which keyboard is controlled and connects to it. The chosen keyboard is never silently replaced by another one:
     // if it is unplugged, nothing is written anywhere. Ignored while a request is running.
@@ -148,7 +152,10 @@ private slots:
     void onConfirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
     void onDeviceSeen(int vendorId, int productId);
     void onDevicesSeen(const QVariantList &devices);
-    void onLayoutRead(const ccp::DrawnLayout &layout) { emit layoutChanged(layout); }
+    void onLayoutRead(const ccp::DrawnLayout &layout, const QString &note) {
+        m_tableNote = note;
+        emit layoutChanged(layout);
+    }
     void pollTick();
 
 private:
@@ -179,6 +186,8 @@ private:
     QString m_errorText;
     QString m_deviceName, m_deviceStatus, m_deviceNote;
     QVariantList m_devices;
+    QString m_lastAction; // what the user last asked for, in words, for the issue report
+    QString m_tableNote;  // how the key table was read, for the issue report
     bool m_looseEcho = false;
     int m_loosePid = 0;       // the model loose checking was allowed for
     int m_lastErrorCode = 0;  // ErrorCode of the last finished request

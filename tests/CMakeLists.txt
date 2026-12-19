@@ -34,6 +34,7 @@ if(TARGET ccp_appcore)
   add_executable(tst_keyboard_controller tst_keyboard_controller.cpp)
   target_include_directories(tst_keyboard_controller PRIVATE ${PROJECT_SOURCE_DIR})
   target_link_libraries(tst_keyboard_controller PRIVATE ccp_appcore ccp_testsupport Qt6::Test)
+  target_compile_definitions(tst_keyboard_controller PRIVATE CCP_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   add_test(NAME tst_keyboard_controller COMMAND tst_keyboard_controller)
 
   add_executable(tst_state_store tst_state_store.cpp)

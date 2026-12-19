@@ -1,5 +1,11 @@
 #include <QtTest>
 
+#include <QClipboard>
+#include <QDir>
+#include <QGuiApplication>
+#include <QRegularExpression>
+#include <QSysInfo>
+
 #include <atomic>
 #include <QThread>
 
@@ -630,6 +636,65 @@ private slots:
         u.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2); // the keyboard's own effects are fine
         QTRY_COMPARE(m_fake.load()->applied().size(), std::size_t(1));
         QCOMPARE(askedU.count(), 0);
+    }
+    // ---- a ready-made report for an issue ----------------------------------------------------------------
+    // The text follows the sections of .github/ISSUE_TEMPLATE/keyboard-report.md and says nothing about the user's machine
+    // beyond the system version: no paths, no names, no report contents.
+    void theIssueReportFillsEverySectionOfTheIssueTemplate() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(!c.deviceName().isEmpty());
+        c.apply(Qt::red, 2);
+        QTRY_VERIFY(!c.busy());
+        const QString report = c.issueReport();
+        // every bold heading of the template appears, so the template and the generator cannot drift apart
+        QFile templateFile(QStringLiteral(CCP_SOURCE_DIR "/.github/ISSUE_TEMPLATE/keyboard-report.md"));
+        QVERIFY(templateFile.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(templateFile.readAll());
+        const QRegularExpression heading(R"(^\*\*([^*]+?)\*\*)", QRegularExpression::MultilineOption); // a section starts a line
+        QStringList headings;
+        for (auto it = heading.globalMatch(text); it.hasNext();) headings << it.next().captured(1).trimmed();
+        QVERIFY(headings.size() >= 5);
+        for (const QString &h : headings) {
+            QVERIFY2(report.contains("**" + h.split(" (").first().trimmed()), qPrintable("missing section: " + h));
+        }
+        QVERIFY(report.contains("MX BOARD 2.0S FL RGB"));
+        QVERIFY(report.contains("046a:00c4"));
+        QVERIFY(report.contains("verified"));
+        QVERIFY(report.contains(QCoreApplication::applicationVersion()));
+    }
+    void theReportSaysWhatWasTriedAndWhatWentWrong() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(m_fake.load());
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::ProtocolError)});
+        c.applyEffect(int(proto::Mode::Wave), Qt::red, false, 2, 2);
+        QTRY_VERIFY(c.problem());
+        const QString report = c.issueReport();
+        QVERIFY2(report.contains("Wave"), qPrintable(report));
+        QVERIFY(report.contains(c.errorText()));
+        QVERIFY(report.contains("ProtocolError"));
+        QVERIFY(report.contains("Loose checking: off"));
+        c.enableLooseEcho();
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(c.issueReport().contains("Loose checking: on"));
+    }
+    void theReportTellsHowTheKeyTableWasRead() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(!c.deviceName().isEmpty());
+        QTRY_VERIFY(c.issueReport().contains("Key table: read once"));
+    }
+    void theReportNeverContainsTheUsersHomeFolderOrMachineName() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(!c.deviceName().isEmpty());
+        const QString report = c.issueReport();
+        QVERIFY(!report.contains(QDir::homePath()));
+        QVERIFY(!report.contains(QSysInfo::machineHostName()));
+        QVERIFY(!report.contains(qgetenv("USER")) || qgetenv("USER").isEmpty());
+    }
+    void theReportCanBeCopiedToTheClipboard() {
+        KeyboardController c(factory(), 0);
+        QTRY_VERIFY(!c.deviceName().isEmpty());
+        c.copyIssueReport();
+        QCOMPARE(QGuiApplication::clipboard()->text(), c.issueReport());
     }
     // ---- strict by default; loose checking is the user's explicit, risky choice ---------------------------
     void anUnexpectedAnswerOffersLooseCheckingButOtherFailuresDoNot() {

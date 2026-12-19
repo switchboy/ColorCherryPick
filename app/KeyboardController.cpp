@@ -1,6 +1,11 @@
 #include "app/KeyboardController.h"
 
+#include <QClipboard>
+#include <QCoreApplication>
+#include <QFile>
+#include <QGuiApplication>
 #include <QMetaObject>
+#include <QSysInfo>
 #include <QThread>
 
 #include "app/PerKeyEditor.h"
@@ -106,7 +111,7 @@ signals:
     void probed(bool connected, const QString &message);
     void refused(const QString &reason);          // the model is not one we may write to: nothing was sent
     void deviceSeen(int vendorId, int productId);
-    void layoutRead(const ccp::DrawnLayout &layout);
+    void layoutRead(const ccp::DrawnLayout &layout, const QString &note);
     void devicesSeen(const QVariantList &devices);
     // A per-key picture for a model that has not been confirmed: held back, nothing written.
     void confirmationRequested(int productId, const QString &modelName, const ccp::FrameRequest &request);
@@ -203,26 +208,32 @@ private:
         }
         return false;
     }
-    bool readTrustedTable(int pid, KeyTable &out) {
+    bool readTrustedTable(int pid, KeyTable &out, QString &note) {
         constexpr int kMaxReads = 3;
         std::vector<KeyTable> seen; // successful reads so far
         for (int i = 0; i < kMaxReads; ++i) {
             KeyTable table;
             if (!closeIfFailed(m_backend->readKeyTable(table)).ok()) {
-                if (!m_backend->open().ok()) return false; // closed after the failure: reopen for the next read, or give up
+                if (!m_backend->open().ok()) {
+                    note = QObject::tr("the keyboard went away while it was being read");
+                    return false; // closed after the failure: reopen for the next read, or give up
+                }
                 continue;
             }
             if (i == 0 && !looksOdd(pid, table)) {
                 out = table;
+                note = QObject::tr("read once, accepted");
                 return true;
             }
             for (const KeyTable &earlier : seen)
                 if (earlier == table) {
                     out = table;
+                    note = QObject::tr("first read failed or looked odd; read %1 times, two reads agreed").arg(i + 1);
                     return true;
                 }
             seen.push_back(table);
         }
+        note = QObject::tr("unreadable: three reads did not give two equal tables (the full drawing is used)");
         return false;
     }
 
@@ -230,12 +241,13 @@ private:
         if (m_layoutPid == d.productId) return;
         m_layoutPid = d.productId;
         DrawnLayout layout = fallbackLayout();
+        QString note = QObject::tr("not read (this model is not driven by the app)");
         if (!writeBlockReason(d.productId)) {
             KeyTable table;
-            if (readTrustedTable(d.productId, table)) layout = layoutFromKeyTable(table, d.productId);
+            if (readTrustedTable(d.productId, table, note)) layout = layoutFromKeyTable(table, d.productId);
         }
         m_tableOk = layout.fromKeyboard;
-        emit layoutRead(layout);
+        emit layoutRead(layout, note);
     }
     // Lighting is only ever written to supported models, never to a board in service mode.
     bool refuse() {
@@ -315,12 +327,14 @@ void KeyboardController::setBusy(bool busy) {
 
 void KeyboardController::reconnect() {
     if (m_busy) return;
+    m_lastAction = QObject::tr("reconnect");
     setBusy(true);
     emit requestConnect();
 }
 
 void KeyboardController::selectDevice(const QString &port) {
     if (m_busy) return;
+    m_lastAction = QObject::tr("choose another keyboard");
     m_selectedPort = port;
     cancelConfirmation();       // the question belonged to the other keyboard
     setLastFailed(std::nullopt); // and so did a failed picture
@@ -357,7 +371,19 @@ void KeyboardController::refreshProblem() {
     emit problemChanged();
 }
 
+static QString describe(const std::variant<proto::Effect, FrameRequest> &request) {
+    if (const auto *effect = std::get_if<proto::Effect>(&request)) {
+        const ModeInfo *info = modeInfo(effect->mode);
+        return QObject::tr("apply the effect \"%1\"").arg(info ? QString::fromUtf8(info->name) : QObject::tr("(unknown)"));
+    }
+    const auto &frame = std::get<FrameRequest>(request);
+    int lit = 0;
+    for (const Rgb &c : frame.frame) lit += (c == Rgb{}) ? 0 : 1;
+    return QObject::tr("apply a per-key picture (%1 keys coloured)").arg(lit);
+}
+
 void KeyboardController::submit(const Request &request) {
+    m_lastAction = describe(request);
     const Pending p{request};
     if (m_busy) {
         m_pending = p;
@@ -442,6 +468,60 @@ void KeyboardController::setLastFailed(const std::optional<Request> &request) {
     if (before != canRetry()) emit canRetryChanged();
     if (looseBefore != canTryLoose()) emit looseChanged();
 }
+
+// ---- the report for an issue ---------------------------------------------------------------------------------------------
+// Shaped like .github/ISSUE_TEMPLATE/keyboard-report.md so that it can be pasted into a new issue as it is. It states what the
+// app knows (model, status, what was tried, what went wrong, how the key table was read) and the system version. It never holds
+// report contents, paths from the user's home folder, the user's name or the machine's name (the system's udev rule path is
+// included: it is what a permission problem needs); `lsusb` is asked of the user, not run.
+static QString udevRuleNote() {
+    for (const char *path : {"/etc/udev/rules.d/70-cherry-rgb.rules", "/usr/lib/udev/rules.d/70-cherry-rgb.rules",
+                             "/usr/local/lib/udev/rules.d/70-cherry-rgb.rules", "/lib/udev/rules.d/70-cherry-rgb.rules"})
+        if (QFile::exists(QString::fromLatin1(path))) return QObject::tr("found at %1").arg(QString::fromLatin1(path));
+    return QObject::tr("not found in the usual places");
+}
+
+static QString errorCodeName(int code) {
+    switch (static_cast<ErrorCode>(code)) {
+    case ErrorCode::Ok: return QStringLiteral("none");
+    case ErrorCode::DeviceNotFound: return QStringLiteral("DeviceNotFound");
+    case ErrorCode::PermissionDenied: return QStringLiteral("PermissionDenied");
+    case ErrorCode::NotConnected: return QStringLiteral("NotConnected");
+    case ErrorCode::IoError: return QStringLiteral("IoError");
+    case ErrorCode::Timeout: return QStringLiteral("Timeout");
+    case ErrorCode::ProtocolError: return QStringLiteral("ProtocolError");
+    case ErrorCode::InvalidArgument: return QStringLiteral("InvalidArgument");
+    case ErrorCode::Unsupported: return QStringLiteral("Unsupported");
+    case ErrorCode::PartialFrame: return QStringLiteral("PartialFrame");
+    }
+    return QStringLiteral("unknown");
+}
+
+QString KeyboardController::issueReport() const {
+    const QString model = m_deviceName.isEmpty() ? tr("(no keyboard connected)") : m_deviceName;
+    const QString ids = m_devicePid != 0 ? QString(" (046a:%1)").arg(m_devicePid, 4, 16, QChar('0')) : QString();
+    const QString footer = m_deviceName.isEmpty() ? tr("(nothing)") : m_deviceName + " \u00b7 " + m_deviceStatus;
+    const QString happened = m_errorText.isEmpty() ? tr("(no error is showing; describe what you saw)") : m_errorText;
+    QString r;
+    r += "**Keyboard model:** " + model + ids + "\n\n";
+    r += tr("**Output of `lsusb -d 046a:`**") + "\n" + tr("_please paste it here (the app does not run it)_") + "\n\n";
+    r += tr("**What the app's footer says:** ") + footer + (m_deviceNote.isEmpty() ? QString() : " \u2014 " + m_deviceNote) + "\n\n";
+    r += tr("**What did you try?** ") + (m_lastAction.isEmpty() ? tr("(nothing yet)") : m_lastAction) + "\n\n";
+    r += tr("**What happened?** ") + happened + "\n\n";
+    r += tr("**App version:** ") + QCoreApplication::applicationVersion() + "\n\n";
+    r += tr("<details><summary>Details collected by the app</summary>") + "\n\n";
+    r += tr("- System: %1, kernel %2, Qt %3").arg(QSysInfo::prettyProductName(), QSysInfo::kernelVersion(), QString::fromLatin1(qVersion())) + "\n";
+    r += tr("- Error code: %1").arg(errorCodeName(m_lastErrorCode)) + "\n";
+    r += tr("- Loose checking: %1").arg(m_looseEcho ? tr("on") : tr("off")) + "\n";
+    r += tr("- Keyboards connected: %1").arg(m_devices.size()) + "\n";
+    r += tr("- Key table: %1").arg(m_tableNote.isEmpty() ? tr("not read yet") : m_tableNote) + "\n";
+    r += tr("- udev rule: %1").arg(udevRuleNote()) + "\n\n";
+    r += tr("</details>") + "\n\n";
+    r += tr("_Nothing from your keystroke reports, no paths from your home folder and no names are included._") + "\n";
+    return r;
+}
+
+void KeyboardController::copyIssueReport() { QGuiApplication::clipboard()->setText(issueReport()); }
 
 // Strict checking is the default: the keyboard's answer to every packet must equal the packet. When a keyboard answers, but
 // not like that, the user can choose to accept looser answers. That is risky (the app can then no longer tell whether the

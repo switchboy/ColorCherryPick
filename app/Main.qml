@@ -148,6 +148,14 @@ ApplicationWindow {
                     text: qsTr("Retry")
                     onClicked: root.controller.retry()
                 }
+                // A ready-made text for a new issue (model, what was tried, what went wrong, system version): no report contents.
+                Button {
+                    objectName: "copyReportButton"
+                    text: qsTr("Copy report")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Copies a text you can paste into a new issue: the model, what you tried, what went wrong. It contains no keystrokes, no paths from your home folder and no names.")
+                    onClicked: root.controller.copyIssueReport()
+                }
                 // The keyboard answered, but not with the exact reply that is expected: a risky way out, asked about first.
                 Button {
                     objectName: "looseButton"
@@ -671,6 +679,17 @@ ApplicationWindow {
                     textFormat: Text.RichText
                     text: qsTr("Built on the protocol documentation and the list of compatible keyboards of <a href=\"https://github.com/skraus-dev/cherryrgb-rs\">cherryrgb-rs</a> (MIT) by Sebastian Kraus.")
                     onLinkActivated: (link) => Qt.openUrlExternally(link)
+                }
+
+                Label { text: qsTr("Something not working?"); font.bold: true; Layout.topMargin: root.s2 }
+                Hint {
+                    color: root.palette.windowText
+                    text: qsTr("Copy a ready-made report and paste it into a new issue. It holds the keyboard model, what you last tried, what went wrong and the system version, and nothing from your keystrokes, no paths from your home folder and no names.")
+                }
+                Button {
+                    objectName: "aboutCopyReportButton"
+                    text: qsTr("Copy report for an issue")
+                    onClicked: root.controller.copyIssueReport()
                 }
 
                 Label { text: qsTr("Author"); font.bold: true; Layout.topMargin: root.s2 }

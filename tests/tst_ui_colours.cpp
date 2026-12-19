@@ -3,6 +3,9 @@
 
 #include <QtTest>
 
+#include <QClipboard>
+#include <QGuiApplication>
+
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -411,6 +414,28 @@ private slots:
         QVERIFY(dialog->property("visible").toBool());
         emit m_controller->confirmationCancelled(); // the keyboard went away
         QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
+    void theBannerOffersACopyOfAReadyMadeIssueReportAndSoDoesTheAboutDialog() {
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(!m_controller->deviceName().isEmpty());
+        QGuiApplication::clipboard()->clear();
+        m_fake.load()->script({fake::failNext(fake::Op::Any, 1, ErrorCode::IoError)});
+        click("applyButton");
+        QTRY_VERIFY(m_controller->problem());
+        click("copyReportButton");
+        QString text = QGuiApplication::clipboard()->text();
+        QVERIFY2(text.contains("**What happened?**"), qPrintable(text));
+        QVERIFY(text.contains(m_controller->errorText()));
+        // the About dialog has one too, for any other time
+        QGuiApplication::clipboard()->clear();
+        click("aboutButton");
+        QObject *dialog = child("aboutDialog");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        click("aboutCopyReportButton");
+        QVERIFY(QGuiApplication::clipboard()->text().contains("**Keyboard model:**"));
+        QMetaObject::invokeMethod(dialog, "close");
     }
     void looseCheckingIsOfferedAfterAnUnexpectedAnswerAskedFirstAndCanBeTurnedOff() {
         auto *window = qobject_cast<QQuickWindow *>(m_root);
