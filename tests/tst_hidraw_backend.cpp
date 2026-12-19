@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "backend/HidrawBackend.h"
+#include "tests/StaticHelpers.h"
 #include "tests/BackendContract.h"
 #include "tests/Capture00c4.h"
 
@@ -206,7 +207,7 @@ private slots:
         {
             HidrawBackend b(options());
             QVERIFY(b.open().ok());
-            QVERIFY(b.applyStatic({0, 255, 0}, proto::Brightness::Medium).ok());
+            QVERIFY(applyStatic(b, {0, 255, 0}, proto::Brightness::Medium).ok());
         }
         cleanup();
         const auto expected = proto::staticColorTransaction({0, 255, 0}, proto::Brightness::Medium);
@@ -265,7 +266,7 @@ private slots:
         m_mode = Mode::Silent;
         HidrawBackend b(options(50));
         QVERIFY(b.open().ok());
-        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
         QCOMPARE(s.code(), ErrorCode::Timeout);
         QVERIFY(!b.isOpen());
     }
@@ -273,7 +274,7 @@ private slots:
         m_mode = Mode::WrongEcho;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
-        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
         // This device answers EVERY packet wrongly, the end packet too, so the transaction could not be confirmed as
         // closed: the connection is dropped and the next Apply starts from a fresh open.
         QVERIFY(!b.isOpen());
@@ -282,14 +283,14 @@ private slots:
         m_mode = Mode::HangUp;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
-        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::IoError);
         QVERIFY(!b.isOpen());
     }
     void staleInputIsDrainedBeforeSending() {
         m_mode = Mode::StaleThenEcho;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
-        const Status s = b.applyStatic({0, 0, 255}, proto::Brightness::Full);
+        const Status s = applyStatic(b, {0, 0, 255}, proto::Brightness::Full);
         QVERIFY2(s.ok(), s.message().c_str());
     }
     void foreignReportsBetweenPacketAndEchoAreIgnored() {
@@ -297,7 +298,7 @@ private slots:
         {
             HidrawBackend b(options());
             QVERIFY(b.open().ok());
-            const Status s = b.applyStatic({0, 255, 0}, proto::Brightness::Medium);
+            const Status s = applyStatic(b, {0, 255, 0}, proto::Brightness::Medium);
             QVERIFY2(s.ok(), s.message().c_str());
             QVERIFY(b.isOpen());
         }
@@ -310,7 +311,7 @@ private slots:
         m_mode = Mode::WrongEcho;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
-        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
         QCOMPARE(s.code(), ErrorCode::ProtocolError);
         QVERIFY(s.message().find("sent") != std::string::npos);
     }
@@ -319,7 +320,7 @@ private slots:
         {
             HidrawBackend b(options());
             QVERIFY(b.open().ok());
-            QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+            QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
         }
         cleanup();
         std::lock_guard<std::mutex> lock(m_device->mutex);
@@ -332,7 +333,7 @@ private slots:
         {
             HidrawBackend b(options(60));
             QVERIFY(b.open().ok());
-            QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
+            QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
             QVERIFY(!b.isOpen());
         }
         cleanup();
@@ -344,18 +345,18 @@ private slots:
         m_mode = Mode::WrongOnceThenSlowEnd;
         HidrawBackend b(options(400));
         QVERIFY(b.open().ok());
-        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
-        const Status again = b.applyStatic({2, 2, 2}, proto::Brightness::Low); // right away
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        const Status again = applyStatic(b, {2, 2, 2}, proto::Brightness::Low); // right away
         QVERIFY2(again.ok(), again.message().c_str());
     }
     void theAbortWaitsForTheEndEchoNotForTheLateEchoOfTheFailedPacket() {
         m_mode = Mode::LateWrongEchoThenEnd;
         HidrawBackend b(options(400));
         QVERIFY(b.open().ok());
-        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
         QVERIFY(b.isOpen());
         // The late echo of the first packet was swallowed by the abort, not left behind for the next Apply.
-        const Status again = b.applyStatic({2, 2, 2}, proto::Brightness::Low);
+        const Status again = applyStatic(b, {2, 2, 2}, proto::Brightness::Low);
         QVERIFY2(again.ok(), again.message().c_str());
     }
     void aFailureInTheDataChunksClosesTheBackendSoTheNextApplyStartsClean() {
@@ -371,7 +372,7 @@ private slots:
     void aTimeoutOfZeroMeansTheDefaultNotInstantFailure() {
         HidrawBackend b(options(0));
         QVERIFY(b.open().ok());
-        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
         QVERIFY2(s.ok(), s.message().c_str());
     }
     void aStreamOfUnsolicitedReportsBeforeTheFirstPacketDoesNotStallTheStart() {
@@ -380,7 +381,7 @@ private slots:
         QVERIFY(b.open().ok());
         QElapsedTimer t;
         t.start();
-        const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+        const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
         QVERIFY2(s.ok(), s.message().c_str());
         QVERIFY2(t.elapsed() < 1500, "the start took far too long");
     }
@@ -390,7 +391,7 @@ private slots:
             m_mode = mode;
             HidrawBackend b(options(80));
             QVERIFY(b.open().ok());
-            const Status s = b.applyStatic({1, 1, 1}, proto::Brightness::Low);
+            const Status s = applyStatic(b, {1, 1, 1}, proto::Brightness::Low);
             QVERIFY(!s.ok());
             for (const char *secret : secrets)
                 QVERIFY2(s.message().find(secret) == std::string::npos, s.message().c_str());
@@ -404,16 +405,16 @@ private slots:
         QVERIFY(b.open().ok());
         QElapsedTimer timer;
         timer.start();
-        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::Timeout);
         QVERIFY2(timer.elapsed() >= 90 && timer.elapsed() < 450, qPrintable(QString::number(timer.elapsed())));
     }
     void foreignReportArrivingAfterTheEchoDoesNotBreakTheTransaction() {
         m_mode = Mode::NoiseAfterEcho;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
-        const Status s = b.applyStatic({0, 255, 0}, proto::Brightness::Medium);
+        const Status s = applyStatic(b, {0, 255, 0}, proto::Brightness::Medium);
         QVERIFY2(s.ok(), s.message().c_str());
-        QVERIFY(b.applyStatic({255, 0, 0}, proto::Brightness::Low).ok()); // and the next one
+        QVERIFY(applyStatic(b, {255, 0, 0}, proto::Brightness::Low).ok()); // and the next one
     }
     void reopeningTheNodeSendsNothing() {
         // This is what the 30 s reconnect poll does: close, open. It must never write.
@@ -532,7 +533,7 @@ private slots:
         m_mode = Mode::ShortEcho;
         HidrawBackend b(options());
         QVERIFY(b.open().ok());
-        QCOMPARE(b.applyStatic({1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
+        QCOMPARE(applyStatic(b, {1, 1, 1}, proto::Brightness::Low).code(), ErrorCode::ProtocolError);
     }
     void openerReportingSuccessWithoutADeviceIsAnError() {
         HidrawBackend::Options o;

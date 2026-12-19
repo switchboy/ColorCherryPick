@@ -4,6 +4,7 @@
 #include <string>
 
 #include "core/Protocol.h"
+#include "tests/StaticHelpers.h"
 
 using namespace ccp;
 using namespace ccp::proto;

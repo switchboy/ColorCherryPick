@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "backend/FakeBackend.h"
+#include "tests/StaticHelpers.h"
 #include "tests/Capture00c4.h"
 #include "tests/BackendContract.h"
 
@@ -26,7 +27,7 @@ private slots:
     void recordsApplied() {
         FakeBackend b;
         QVERIFY(b.open().ok());
-        QVERIFY(b.applyStatic({1, 2, 3}, proto::Brightness::High).ok());
+        QVERIFY(applyStatic(b, {1, 2, 3}, proto::Brightness::High).ok());
         QCOMPARE(b.applied().size(), std::size_t(1));
         QCOMPARE(b.applied()[0].color, (Rgb{1, 2, 3}));
         QCOMPARE(b.applied()[0].brightness, proto::Brightness::High);
@@ -110,18 +111,18 @@ private slots:
         FakeBackend b;
         QVERIFY(b.open().ok());
         b.failNextApply(ErrorCode::IoError);
-        QCOMPARE(b.applyStatic({0, 0, 0}, proto::Brightness::Low).code(), ErrorCode::IoError);
+        QCOMPARE(applyStatic(b, {0, 0, 0}, proto::Brightness::Low).code(), ErrorCode::IoError);
         QVERIFY(!b.isOpen());
         QVERIFY(b.applied().empty());
         // Recovers after reopening, failure was one-shot.
         QVERIFY(b.open().ok());
-        QVERIFY(b.applyStatic({0, 0, 0}, proto::Brightness::Low).ok());
+        QVERIFY(applyStatic(b, {0, 0, 0}, proto::Brightness::Low).ok());
     }
     void protocolErrorKeepsBackendOpen() {
         FakeBackend b;
         QVERIFY(b.open().ok());
         b.failNextApply(ErrorCode::ProtocolError);
-        QCOMPARE(b.applyStatic({0, 0, 0}, proto::Brightness::Low).code(),
+        QCOMPARE(applyStatic(b, {0, 0, 0}, proto::Brightness::Low).code(),
                  ErrorCode::ProtocolError);
         QVERIFY(b.isOpen());
     }

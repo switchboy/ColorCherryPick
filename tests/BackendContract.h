@@ -11,6 +11,7 @@
 
 #include "backend/KeyboardBackend.h"
 #include "core/KeyTable.h"
+#include "tests/StaticHelpers.h"
 
 namespace ccp::contract {
 
@@ -26,7 +27,7 @@ inline void startsClosed(const Factory &make) {
 
 inline void applyBeforeOpenIsNotConnected(const Factory &make) {
     auto b = make();
-    const Status s = b->applyStatic(kGreen, kBright);
+    const Status s = applyStatic(*b, kGreen, kBright);
     QVERIFY(!s.ok());
     QCOMPARE(s.code(), ErrorCode::NotConnected);
 }
@@ -35,7 +36,7 @@ inline void openThenApplySucceeds(const Factory &make) {
     auto b = make();
     QVERIFY2(b->open().ok(), "open failed");
     QVERIFY(b->isOpen());
-    const Status s = b->applyStatic(kGreen, kBright);
+    const Status s = applyStatic(*b, kGreen, kBright);
     QVERIFY2(s.ok(), s.message().c_str());
 }
 
@@ -53,7 +54,7 @@ inline void closeIsIdempotentAndBlocksApply(const Factory &make) {
     b->close();
     b->close();
     QVERIFY(!b->isOpen());
-    QCOMPARE(b->applyStatic(kGreen, kBright).code(), ErrorCode::NotConnected);
+    QCOMPARE(applyStatic(*b, kGreen, kBright).code(), ErrorCode::NotConnected);
 }
 
 inline void canReopenAfterClose(const Factory &make) {
@@ -61,7 +62,7 @@ inline void canReopenAfterClose(const Factory &make) {
     QVERIFY(b->open().ok());
     b->close();
     QVERIFY(b->open().ok());
-    QVERIFY(b->applyStatic(kGreen, kBright).ok());
+    QVERIFY(applyStatic(*b, kGreen, kBright).ok());
 }
 
 inline void writesBeforeOpenAreNotConnected(const Factory &make) {

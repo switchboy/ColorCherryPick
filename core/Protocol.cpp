@@ -71,14 +71,6 @@ Report setAnimation(const Effect &effect) {
     return seal(r);
 }
 
-Report setStatic(Rgb color, Brightness brightness) {
-    Effect e;
-    e.mode = Mode::Static;
-    e.color = color;
-    e.brightness = brightness;
-    return setAnimation(e);
-}
-
 Report setTrailer() {
     Report r = makeReport(kCmdSetAnimation);
     r[4] = 0x01;
@@ -91,14 +83,6 @@ Report setTrailer() {
 
 std::array<Report, 4> effectTransaction(const Effect &effect) {
     return {transactionStart(), setAnimation(effect), setTrailer(), transactionEnd()};
-}
-
-std::array<Report, 4> staticColorTransaction(Rgb color, Brightness brightness) {
-    Effect e;
-    e.mode = Mode::Static;
-    e.color = color;
-    e.brightness = brightness;
-    return effectTransaction(e);
 }
 
 std::optional<Report> customLedChunk(const Frame &frame, std::size_t chunkIndex) {

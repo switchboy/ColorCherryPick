@@ -84,15 +84,6 @@ public:
     // READ-ONLY. Asks the keyboard for its own key table (which key belongs to which lighting slot) with the
     // vendor tool's "fetch device info" queries. Writes no colour data and changes no settings.
     virtual Status readKeyTable(KeyTable &out) = 0;
-
-    // Convenience for the common case. Not virtual.
-    Status applyStatic(Rgb color, proto::Brightness brightness) {
-        proto::Effect effect;
-        effect.mode = proto::Mode::Static;
-        effect.color = color;
-        effect.brightness = brightness;
-        return applyEffect(effect);
-    }
 };
 
 } // namespace ccp

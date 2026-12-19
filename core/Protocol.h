@@ -66,15 +66,11 @@ Report transactionEnd();
 // Mode, colour, brightness, speed and rainbow flag in one packet.
 Report setAnimation(const Effect &effect);
 
-// Static single colour. Speed is "medium" (ignored by static mode).
-Report setStatic(Rgb color, Brightness brightness);
-
 // Fixed packet the vendor tool sends after every set. Purpose unknown; replayed verbatim.
 Report setTrailer();
 
 // Complete transaction: start, setAnimation, trailer, end.
 std::array<Report, 4> effectTransaction(const Effect &effect);
-std::array<Report, 4> staticColorTransaction(Rgb color, Brightness brightness);
 
 // Per-key colours: one SetCustomLED packet carries a slice of the frame.
 // Layout: [3]=0x0B, [4]=data length, [5..6]=byte offset (u16 LE), [7]=0, [8..]=RGB triples.

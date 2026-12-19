@@ -6,6 +6,7 @@
 #include <QtTest>
 
 #include "backend/HidrawBackend.h"
+#include "tests/StaticHelpers.h"
 #include "core/Models.h"
 #include "tests/BackendContract.h"
 #include "tests/Capture00c4.h"
@@ -63,7 +64,7 @@ private slots:
         QVERIFY(b.open().ok());
         for (auto level : {proto::Brightness::Off, proto::Brightness::Low, proto::Brightness::Medium,
                            proto::Brightness::High, proto::Brightness::Full}) {
-            const Status s = b.applyStatic({255, 0, 0}, level);
+            const Status s = applyStatic(b, {255, 0, 0}, level);
             QVERIFY2(s.ok(), s.message().c_str());
         }
     }
@@ -74,7 +75,7 @@ private slots:
             qEnvironmentVariable("CCP_RESTORE_COLOR", "#00ff00").toStdString());
         HidrawBackend b;
         QVERIFY(b.open().ok());
-        const Status s = b.applyStatic(color.value_or(Rgb{0, 255, 0}), proto::Brightness::Medium);
+        const Status s = applyStatic(b, color.value_or(Rgb{0, 255, 0}), proto::Brightness::Medium);
         QVERIFY2(s.ok(), s.message().c_str());
     }
 };
