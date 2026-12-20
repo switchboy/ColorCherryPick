@@ -9,6 +9,19 @@ Status: early development, verified on one keyboard (see [docs/HARDWARE-NOTES.md
 How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Protocol findings: [docs/spike-0.md](docs/spike-0.md).
 Design history: [docs/history/](docs/history/). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Screenshots
+<p>The window has three modes. <b>Whole keyboard</b> picks one of the keyboard's own effects, with a live preview:</p>
+<img src="docs/images/whole-keyboard.png" alt="The Whole keyboard tab with the Wave effect: a colour picker, effect, rainbow switch, speed and brightness" width="720">
+
+<p><b>Per key</b> paints single keys. Here a "game mode" picture: blue everywhere, W A S D and the arrow keys red:</p>
+<img src="docs/images/per-key.png" alt="The Per key tab with a blue keyboard and W A S D and the arrow keys painted red" width="720">
+
+<p><b>Gradient</b> spreads up to six colours across the keyboard at any angle. It follows the system theme, light as well as dark:</p>
+<img src="docs/images/gradient.png" alt="The Gradient tab in the dark theme: a red to blue gradient across the keyboard" width="720">
+<img src="docs/images/gradient-light.png" alt="The Gradient tab in the light theme" width="720">
+
+<sub>The screenshots were taken with a simulated keyboard (the window is the same as with a real one).</sub>
+
 ## Build
 Requires Qt 6.5+ (Core, Gui, Network, Qml, Quick, QuickControls2, Test), CMake 3.21+, a C++17 compiler.
 For the native KDE look install `qqc2-desktop-style` (falls back to Fusion).
