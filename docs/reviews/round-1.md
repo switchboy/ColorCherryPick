@@ -1,6 +1,6 @@
 # Code review, round 1 (2026-12-18)
 
-Four reviewers were asked; three delivered. All read-only, same brief, same repository state (`44c4b6c`).
+Four reviewers were asked; three delivered. All read-only, same brief, same repository state (`b0f1ad3`).
 The fixes below were made while Qwen was still running, so its line numbers referred to the older code;
 its findings were matched by content.
 
@@ -20,24 +20,24 @@ Each fix started with a test that failed first, except where noted.
 
 | # | Finding | Found by | Verdict | Commit |
 |---|---|---|---|---|
-| 1 | Errors while the keyboard stays connected (wrong echo, rejected mode) were never shown: the banner only appeared when disconnected, and the 30 s poll wiped `errorText` | Sonnet High, DeepSeek Medium | real | `b6cfd39` |
-| 2 | udev rule tagged every hidraw node and every USB device of vendor 046a, including the boot-keyboard node (keystrokes) and raw USB | Sonnet High, DeepSeek Medium | real | `6d2f06d` |
-| 3 | A timeout mid-transaction left the keyboard transaction open | Sonnet | real | `8df16ef` |
-| 4 | The late echo of the best-effort End packet could be taken for the answer to the next packet | Sonnet, DeepSeek | real, reproduced in a test | `8df16ef` |
-| 5 | `make uninstall` after a staged install would delete files from the real `/usr` (manifest has no DESTDIR) | DeepSeek | real | `f7c7dc4` |
-| 6 | `install` depended on `build`, so `sudo make install` compiled as root | Sonnet | real | `f7c7dc4` |
-| 7 | QML scene was destroyed after the objects it binds to | Sonnet | real ordering, no observable symptom | `224d011` |
-| 8 | Preview announced 74 colours 30 times a second even when nothing changed | Sonnet, DeepSeek | real (cheap fix only, not profiled) | `224d011` |
-| 9 | `read`/`write`/drain did not retry on EINTR; poll deadline truncated | Sonnet, DeepSeek | real, low impact | `8df16ef` |
-| 10 | Opener returning success without an fd was accepted; a factory returning no backend crashed the worker | DeepSeek | real, defensive | `8df16ef`, `b6cfd39` |
-| 11 | Permission message could name the wrong node | Sonnet, DeepSeek | real | `8df16ef` |
-| 12 | `hidraw10` sorted before `hidraw2` | Sonnet | real | `8df16ef` |
-| 13 | Directory iteration could throw out of the worker thread | DeepSeek | real | `8df16ef` |
-| 14 | HID descriptor parser ignored Push/Pop | DeepSeek | real, low relevance | `8df16ef` |
-| 15 | README said `ctest` never touches the keyboard, but one test opened the real node | Sonnet, DeepSeek | real | `8df16ef` |
-| 16 | A test that claimed to check "foreign report bytes never appear in error messages" could not fail | Sonnet, DeepSeek | real | `8df16ef` (new test with recognisable payloads) |
-| 17 | `EFFECTS-PROPOSAL.md` said 54 bytes / 125 slots; verified layout is 56 / 126 | DeepSeek | real, my own doc error | `224d011` |
-| 18 | Misleading comment in `KeyboardPreview.qml`; hardcoded smoke-test range | Sonnet, DeepSeek | nit | `224d011` |
+| 1 | Errors while the keyboard stays connected (wrong echo, rejected mode) were never shown: the banner only appeared when disconnected, and the 30 s poll wiped `errorText` | Sonnet High, DeepSeek Medium | real | `133c64b` |
+| 2 | udev rule tagged every hidraw node and every USB device of vendor 046a, including the boot-keyboard node (keystrokes) and raw USB | Sonnet High, DeepSeek Medium | real | `eb24669` |
+| 3 | A timeout mid-transaction left the keyboard transaction open | Sonnet | real | `ca51fa5` |
+| 4 | The late echo of the best-effort End packet could be taken for the answer to the next packet | Sonnet, DeepSeek | real, reproduced in a test | `ca51fa5` |
+| 5 | `make uninstall` after a staged install would delete files from the real `/usr` (manifest has no DESTDIR) | DeepSeek | real | `54164c7` |
+| 6 | `install` depended on `build`, so `sudo make install` compiled as root | Sonnet | real | `54164c7` |
+| 7 | QML scene was destroyed after the objects it binds to | Sonnet | real ordering, no observable symptom | `7ba1595` |
+| 8 | Preview announced 74 colours 30 times a second even when nothing changed | Sonnet, DeepSeek | real (cheap fix only, not profiled) | `7ba1595` |
+| 9 | `read`/`write`/drain did not retry on EINTR; poll deadline truncated | Sonnet, DeepSeek | real, low impact | `ca51fa5` |
+| 10 | Opener returning success without an fd was accepted; a factory returning no backend crashed the worker | DeepSeek | real, defensive | `ca51fa5`, `133c64b` |
+| 11 | Permission message could name the wrong node | Sonnet, DeepSeek | real | `ca51fa5` |
+| 12 | `hidraw10` sorted before `hidraw2` | Sonnet | real | `ca51fa5` |
+| 13 | Directory iteration could throw out of the worker thread | DeepSeek | real | `ca51fa5` |
+| 14 | HID descriptor parser ignored Push/Pop | DeepSeek | real, low relevance | `ca51fa5` |
+| 15 | README said `ctest` never touches the keyboard, but one test opened the real node | Sonnet, DeepSeek | real | `ca51fa5` |
+| 16 | A test that claimed to check "foreign report bytes never appear in error messages" could not fail | Sonnet, DeepSeek | real | `ca51fa5` (new test with recognisable payloads) |
+| 17 | `EFFECTS-PROPOSAL.md` said 54 bytes / 125 slots; verified layout is 56 / 126 | DeepSeek | real, my own doc error | `7ba1595` |
+| 18 | Misleading comment in `KeyboardPreview.qml`; hardcoded smoke-test range | Sonnet, DeepSeek | nit | `7ba1595` |
 | 19 | fd leak when an opener fails after opening; unvalidated timeout; per-frame colour allocations; explicit worker deletion; extra tests (see Qwen section) | Qwen | real | this round's last commit |
 
 New tests: timeout mid-transaction, late End echo, short echo, endless foreign noise (still times out on
@@ -115,5 +115,5 @@ margin on a loaded machine (ran 12 times without failure).
    `sudo install -m 644 packaging/udev/70-cherry-rgb.rules /etc/udev/rules.d/ && sudo udevadm control --reload`
 2. Check: `getfacl /dev/hidraw2 | grep user:` should list you; `getfacl /dev/hidraw1 | grep user:` should not.
 3. Run the app and press Apply once. If you get "Permission denied", the old rule is in git history:
-   `git show 951c091:packaging/udev/70-cherry-rgb.rules | sudo tee /etc/udev/rules.d/70-cherry-rgb.rules`
+   `git show 64cc33f:packaging/udev/70-cherry-rgb.rules | sudo tee /etc/udev/rules.d/70-cherry-rgb.rules`
    and please tell me, because that would mean my reading of the device properties was wrong.

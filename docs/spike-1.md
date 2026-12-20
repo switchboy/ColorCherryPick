@@ -37,7 +37,7 @@ All parameters below were medium speed (2) and high brightness (3).
 
 ## Bug found by this spike
 The first run failed intermittently because the hidraw node also delivers report ids
-0x03 and 0x05; see the finding at the end of `spike-0.md`. Fixed in `fce960c`.
+0x03 and 0x05; see the finding at the end of `spike-0.md`. Fixed in `b5557b7`.
 
 ## Implication for the UI (E1)
 Each mode has a capability set; the UI should show only the controls that apply:

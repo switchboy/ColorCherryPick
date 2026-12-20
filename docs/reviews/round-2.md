@@ -125,12 +125,12 @@ Fixes, each with tests written first (and, for the abort path, checked by mutati
 
 | Commit | Covers |
 |---|---|
-| `02ae07b` gate | A1 A2 A3 A4 A6: the per-key confirmation moved into the worker; unknown device refused; stale Retry dropped; dialog closes and ignores Escape; hardware test gated |
-| `485f1cd` models | A5 D1-D6 D8-D10 G2: mouse cannot be overridden, UB casts, table sealed after startup, dead fields removed, udev scope test, README rule text |
-| `6aab1d0` backend | B1-B9: node re-check, strict discovery parsing, abort waits for the End echo, bounded drain, timeout 0 means default |
-| `987994d` core | A8 C1-C8 G3: out of range chunk refused, key table numbering checked, NaN and empty box guards, per-key needs the keyboard's slots, stale comments |
-| `bff97e9` app | E1 E2 E3 F1 F4-F7: restore through the real layout, state file caps, lock file for the single instance, replace confirmation, hex field, hidden keys |
-| `d0afe94` ui | F2 F8: real tabs, spacing scale, picker position, About dialog, palette colours |
+| `5a0c22d` gate | A1 A2 A3 A4 A6: the per-key confirmation moved into the worker; unknown device refused; stale Retry dropped; dialog closes and ignores Escape; hardware test gated |
+| `b4d9d93` models | A5 D1-D6 D8-D10 G2: mouse cannot be overridden, UB casts, table sealed after startup, dead fields removed, udev scope test, README rule text |
+| `a77135c` backend | B1-B9: node re-check, strict discovery parsing, abort waits for the End echo, bounded drain, timeout 0 means default |
+| `1222efe` core | A8 C1-C8 G3: out of range chunk refused, key table numbering checked, NaN and empty box guards, per-key needs the keyboard's slots, stale comments |
+| `ae433fa` app | E1 E2 E3 F1 F4-F7: restore through the real layout, state file caps, lock file for the single instance, replace confirmation, hex field, hidden keys |
+| `5fbdfcd` ui | F2 F8: real tabs, spacing scale, picker position, About dialog, palette colours |
 | docs | G4 G5 G7: history moved to `docs/history/`, ARCHITECTURE, HARDWARE-NOTES, CONTRIBUTING, SECURITY, issue template, build dependencies |
 
 Where the first verdict changed while fixing:
