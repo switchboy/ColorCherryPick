@@ -695,7 +695,7 @@ ApplicationWindow {
                 Label { text: qsTr("Author"); font.bold: true; Layout.topMargin: root.s2 }
                 Hint {
                     color: root.palette.windowText
-                    text: qsTr("Daan Riegman (switchboy)")
+                    text: qsTr("Switchboy")
                 }
             }
         }
