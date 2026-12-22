@@ -72,7 +72,8 @@ class TstHidrawBackend : public QObject {
             }
             if (mode == Mode::StaleThenEcho) {
                 const proto::Report stale = proto::transactionEnd();
-                (void)::write(pair[1], stale.data(), stale.size());
+                // A write that fails here only means the stale report is missing: the test then proves less, it cannot break.
+                if (::write(pair[1], stale.data(), stale.size()) < 0) { /* see above */ }
             }
             const int deviceFd = pair[1];
             auto device = m_device;

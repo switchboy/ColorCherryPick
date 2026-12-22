@@ -1,0 +1,47 @@
+# Maintainer: Switchboy <16579757+switchboy@users.noreply.github.com>
+#
+# Builds the latest commit of ColorCherryPick. A package for tagged releases (colorcherrypick) can follow once there is a tag.
+
+pkgname=colorcherrypick-git
+_name=colorcherrypick
+pkgver=0.1.0.r80.g986e681 # replaced by pkgver() at build time
+pkgrel=1
+pkgdesc='Qt6 GUI for the RGB lighting of Cherry keyboards on GNU/Linux'
+arch=('x86_64')
+url='https://github.com/switchboy/ColorCherryPick'
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative')
+makedepends=('git' 'cmake' 'ninja' 'systemd') # systemd: udevadm, used by the udev rule syntax test in check()
+optdepends=('qqc2-desktop-style: the native KDE Breeze look (Qt'\''s Fusion style is used without it)'
+            'qt6-wayland: run natively on Wayland')
+provides=("$_name")
+conflicts=("$_name")
+install="$_name.install"
+source=("$_name::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_name"
+  local base
+  base=$(sed -n 's/^project(.* VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+  printf '%s.r%s.g%s' "$base" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  # CMAKE_BUILD_TYPE=None: the flags come from makepkg.conf.
+  cmake -S "$_name" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  # Headless (no display, no keyboard needed): the tests use simulated devices.
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  # The project installs its licence under its own name; Arch keeps it under the package name.
+  mv "$pkgdir/usr/share/licenses/$_name" "$pkgdir/usr/share/licenses/$pkgname"
+}

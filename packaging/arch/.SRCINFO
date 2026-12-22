@@ -1,0 +1,22 @@
+pkgbase = colorcherrypick-git
+	pkgdesc = Qt6 GUI for the RGB lighting of Cherry keyboards on GNU/Linux
+	pkgver = 0.1.0.r80.g986e681
+	pkgrel = 1
+	url = https://github.com/switchboy/ColorCherryPick
+	install = colorcherrypick.install
+	arch = x86_64
+	license = MIT
+	makedepends = git
+	makedepends = cmake
+	makedepends = ninja
+	makedepends = systemd
+	depends = qt6-base
+	depends = qt6-declarative
+	optdepends = qqc2-desktop-style: the native KDE Breeze look (Qt's Fusion style is used without it)
+	optdepends = qt6-wayland: run natively on Wayland
+	provides = colorcherrypick
+	conflicts = colorcherrypick
+	source = colorcherrypick::git+https://github.com/switchboy/ColorCherryPick.git
+	sha256sums = SKIP
+
+pkgname = colorcherrypick-git

@@ -48,6 +48,14 @@ It records where it installed, and `make uninstall` removes from that same place
 
 This installs the binary, desktop entry, icon, licence and the udev rule.
 
+### Arch Linux
+There is a PKGBUILD in [packaging/arch](packaging/arch) (`colorcherrypick-git`, built from the latest commit):
+```
+git clone https://github.com/switchboy/ColorCherryPick.git
+cd ColorCherryPick/packaging/arch && makepkg -si
+```
+Then replug your keyboard once, for the udev rule.
+
 ## Keyboard access
 `make install` installs the udev rule (`<prefix>/lib/udev/rules.d/70-cherry-rgb.rules`).
 Afterwards run `sudo udevadm control --reload` and replug the keyboard once.

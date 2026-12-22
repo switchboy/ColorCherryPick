@@ -1,0 +1,7 @@
+post_install() {
+    echo ":: ColorCherryPick: replug your Cherry keyboard once. The installed udev rule then gives your session access to it."
+}
+
+post_upgrade() {
+    post_install
+}
